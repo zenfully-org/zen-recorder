@@ -12,6 +12,20 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.5.7 - 2026-12-03
+
+### Added
+
+- When Teams shows its microphone button in a state Zen Recorder does not know, Zen Recorder records
+  your microphone rather than risk losing your voice, and the Diagnostics log says so in one line
+  (#320)
+
+### Fixed
+
+- Microsoft Teams calls in Teams' new web layout record your microphone again once you unmute. Zen
+  Recorder read Teams' "microphone on" as muted, so a call joined muted was recorded without your
+  voice to its end, while the others were heard (#320)
+
 ## 0.5.6 - 2026-12-03
 
 ### Added
