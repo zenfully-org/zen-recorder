@@ -39,12 +39,15 @@
       <code>[data-stream-type]</code> tiles. The microphone is sent through a clone of the
       <code>getUserMedia</code> track, and muting only disables that clone and swaps the toolbar
       icon. Add <code>?lobby=hold</code> to stay in the lobby until "Admit" is clicked. At
-      <code>/teams/v2/</code> it opens on Teams' app, with no call. <code>?layout=2026-12</code>
-      draws the call the way Teams did from December 2026 (the toolbar in the app's header, beside
-      the call screen; the microphone's state in <code>data-state</code>; the People count in a
-      tile), and <code>?layout=unknown</code> draws it with none of the markers the recorder knows,
-      as Teams' next redraw might.
+      <code>/teams/v2/</code> it opens on Teams' app, with no call.
     </p>
+    <!--
+      ?layout=2026-12 draws the call the way Teams did from December 2026 (the toolbar in the app's
+      header, beside the call screen; the microphone's state in data-state; the People count in a
+      tile), and ?layout=unknown draws it with none of the markers the recorder knows, as Teams'
+      next redraw might. Kept out of the text above: a taller page moves the stage, and scenarios
+      such as 50 read tiles where the window shows them.
+    -->
     <p id="driver">
       <button id="start" type="button">Join now</button>
       <button id="admit" type="button">Admit (lobby)</button>
