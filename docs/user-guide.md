@@ -341,6 +341,11 @@ the call, whether your microphone is muted or how many people there are: the not
 out. The Diagnostics log says so in one line, `in a call on a screen this version does not know`.
 Check for an update; if none knows the screen yet, a bug report with that line tells us to learn it.
 
+The same holds for the microphone button. When Teams shows it in a state Zen Recorder does not
+know, Zen Recorder records your microphone rather than risk losing your voice, even if you muted
+it, and the Diagnostics log says so in one line, `the microphone button shows a state this version
+does not know`.
+
 ### An update or a reload in the middle of a call
 
 Zen Recorder survives extension reloads and updates mid-call: the recorder inside the page keeps

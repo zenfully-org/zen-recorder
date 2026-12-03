@@ -6,6 +6,8 @@
  *   - Media is connected in the lobby already and all remote audio arrives as ONE mixed track, so
  *     admission and the number of participants come from the DOM.
  *   - Muting does not touch the track `getUserMedia` returned: the mute state is read from the UI.
+ *     A state the UI shows that this version does not know records the microphone (losing the
+ *     user's voice is worse than recording it while muted) and is named for Diagnostics.
  *   - Who is in the call, and who shares, comes from the call screen's tiles by name.
  *   - Teams redraws its call UI now and then (the toolbar moved to the app's header in 2026-12):
  *     a page that shows none of the screens the provider knows while its media is connected and
@@ -15,7 +17,7 @@ import { installWebRtcCapture } from '@/lib/capture/install-web-rtc-capture';
 import { findTeamsTiles } from '@/lib/providers/teams/find-teams-tiles';
 import { parseTeamsMeetingId } from '@/lib/providers/teams/parse-teams-meeting-id';
 import { readTeamsCallScreen } from '@/lib/providers/teams/read-teams-call-screen';
-import { readTeamsMicMuted } from '@/lib/providers/teams/read-teams-mic-muted';
+import { readTeamsMicState } from '@/lib/providers/teams/read-teams-mic-state';
 import { readTeamsPresence } from '@/lib/providers/teams/read-teams-presence';
 import { readTeamsRosterCount } from '@/lib/providers/teams/read-teams-roster-count';
 import { teamsTitleFromDocumentTitle } from '@/lib/providers/teams/teams-title-from-document-title';
@@ -81,6 +83,12 @@ export function createTeamsProvider(): MeetingProvider {
     return { meetingId: null, title, admitted: false, remoteParticipants: null };
   };
 
+  /** The microphone button's state, for Diagnostics, when it is one this version does not know. */
+  const readUnknownMic = (document: Document): Pick<MeetingState, 'unknownMicState'> => {
+    const mic = readTeamsMicState(document);
+    return mic?.kind === 'unknown' ? { unknownMicState: mic.state } : {};
+  };
+
   return {
     id: 'teams',
     readMeeting({ location, document }) {
@@ -97,11 +105,15 @@ export function createTeamsProvider(): MeetingProvider {
         admitted,
         // The badge counts the user too. Without it the mixed remote track decides (always 1).
         remoteParticipants: roster === null ? null : Math.max(0, roster - 1),
+        ...(admitted ? readUnknownMic(document) : {}),
       };
     },
     readMicMuted(document) {
-      // While the call is off screen there is no microphone button: keep what it said last.
-      micMuted = readTeamsMicMuted(document) ?? micMuted;
+      const mic = readTeamsMicState(document);
+      // While the call is off screen there is no microphone button, and while Teams switches the
+      // microphone the button says neither way: keep what it said last.
+      if (mic === null || mic.kind === 'pending') return micMuted;
+      micMuted = mic.kind === 'unknown' ? null : mic.kind === 'muted';
       return micMuted;
     },
     findTiles: findTeamsTiles,

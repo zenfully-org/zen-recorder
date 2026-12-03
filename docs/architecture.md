@@ -205,7 +205,7 @@ Each service (Google Meet, Zoom, Microsoft Teams) is a "provider" behind one con
 | `meetingUrl(meetingId)` | On the descriptor: the meeting's link built from its id alone, for the meeting notes, or `null` where the service has none (Teams' links need more than the id). Built from the id so nothing of the page's own address (a passcode, your name) reaches a file. |
 | `readMeeting(page)` | Is this page a meeting, what is it called, has the user been let in (not a pre-join screen or a lobby), and how many others are there. A call it recognizes by its media alone, on a screen it does not know, says what it looked for (`unknownLayout`). Read every second, so it must be cheap and never throw. |
 | `installCapture(window, listener)` | Installs the media hooks at `document_start` and reports remote audio, the microphone and whether the call is connected. It installs in a browser where WebRTC is switched off too, which has no `RTCPeerConnection`: the WebRTC hook then finds no connection, and the microphone is still heard. |
-| `readMicMuted(document)` | Optional: the mute state the page shows, for services that do not mute the microphone track. |
+| `readMicMuted(document)` | Optional: the mute state the page shows, for services that do not mute the microphone track; null when it cannot tell, and the microphone then records. A microphone control in a state the provider does not know is null, never a guess, and `readMeeting` names that state (`unknownMicState`) for Diagnostics. |
 | `findTiles(root)` | The video tiles to draw, with their position, name and kind, in the order the page paints them: where two overlap, the one on top comes later (document order, for tiles stacked as siblings). The recording draws them in that order. Called for every frame, so it caches nothing. |
 | `readPresence(page)` | Who is in the call, who shares a screen and how the page shows the user's microphone, for the meeting notes; null when it cannot tell (not a meeting, a lobby, a call the page no longer shows, a call the user is leaving). The recording does not depend on it. |
 | `notesCapabilities` | The most `readPresence` can observe on the service: a count of the people, a list of everyone (`roster`), the user's own tile (`self`), that someone shares (`share`), and who (`shareBy`). |
@@ -281,6 +281,12 @@ carries out the effects it returns. The statuses are `idle → waiting → recor
   for). It records like any other; what the provider reads off the screen (who is there, the
   microphone, the number of people) is missing from it, and the page session says so in
   Diagnostics, once.
+- **A microphone control in a state the provider does not know:** a service can start writing a
+  new value into its mute button. Read as muted, an open microphone recorded a whole call without
+  the user's voice (Teams writes `mic` when the microphone is on, and the provider looked for
+  `mic-on`). A provider reads the control from a list of the values seen; any other value is
+  neither muted nor on, so the microphone records, and `MeetingState.unknownMicState` names the
+  value, which the page session writes to Diagnostics once.
 - **A full backlog:** the extension took none of the page's chunks until it held its limit
   (64 MiB for recordings with video, 64 MiB for audio-only ones, the stopped recordings' chunks
   included). The recording stops, keeping every chunk, and a new one starts in the same status:
