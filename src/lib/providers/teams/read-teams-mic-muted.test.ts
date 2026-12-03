@@ -21,6 +21,31 @@ describe('readTeamsMicMuted', () => {
     expect(readTeamsMicMuted(document)).toBe(muted);
   });
 
+  it.each([
+    ['on', false],
+    ['off', true],
+    ['prohibited', true],
+  ] as const)('reads the 2026-12 microphone button: %s', (mic, muted) => {
+    page.showCall({ mic, layout: '2026-12' });
+    expect(readTeamsMicMuted(document)).toBe(muted);
+  });
+
+  it('cannot tell from a 2026-12 microphone button without a microphone state', () => {
+    page
+      .showCall({ mic: 'on', layout: '2026-12' })
+      .querySelector('#microphone-button')
+      ?.setAttribute('data-state', 'call-video');
+    expect(readTeamsMicMuted(document)).toBeNull();
+  });
+
+  it('knows the 2026-12 microphone button by its data-inp too', () => {
+    page
+      .showCall({ mic: 'off', layout: '2026-12' })
+      .querySelector('#microphone-button')
+      ?.removeAttribute('id');
+    expect(readTeamsMicMuted(document)).toBe(true);
+  });
+
   it('treats an icon it does not know as muted', () => {
     page
       .showCall({ mic: 'on' })

@@ -65,6 +65,13 @@ export interface MeetingState {
    * (the number of remote audio tracks is used instead for the "first remote" start rule).
    */
   remoteParticipants: number | null;
+  /**
+   * Set only for a call the provider recognizes by its media alone: the page shows none of the
+   * call screens the provider knows, but the call's media is connected and plays remote audio, as
+   * when the service redraws its UI. Says what the provider looked for and did not find; the page
+   * session writes it to Diagnostics once, so the first call after such a change shows it.
+   */
+  unknownLayout?: string;
 }
 
 /** A person in the call, as the page shows them. */

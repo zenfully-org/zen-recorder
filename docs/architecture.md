@@ -203,7 +203,7 @@ Each service (Google Meet, Zoom, Microsoft Teams) is a "provider" behind one con
 | --- | --- |
 | `ProviderDescriptor` | The static facts: id, name, the hosts it runs on, where its fake page lives. The build, the popup and the fixture server read them. |
 | `meetingUrl(meetingId)` | On the descriptor: the meeting's link built from its id alone, for the meeting notes, or `null` where the service has none (Teams' links need more than the id). Built from the id so nothing of the page's own address (a passcode, your name) reaches a file. |
-| `readMeeting(page)` | Is this page a meeting, what is it called, has the user been let in (not a pre-join screen or a lobby), and how many others are there. Read every second, so it must be cheap and never throw. |
+| `readMeeting(page)` | Is this page a meeting, what is it called, has the user been let in (not a pre-join screen or a lobby), and how many others are there. A call it recognizes by its media alone, on a screen it does not know, says what it looked for (`unknownLayout`). Read every second, so it must be cheap and never throw. |
 | `installCapture(window, listener)` | Installs the media hooks at `document_start` and reports remote audio, the microphone and whether the call is connected. It installs in a browser where WebRTC is switched off too, which has no `RTCPeerConnection`: the WebRTC hook then finds no connection, and the microphone is still heard. |
 | `readMicMuted(document)` | Optional: the mute state the page shows, for services that do not mute the microphone track. |
 | `findTiles(root)` | The video tiles to draw, with their position, name and kind, in the order the page paints them: where two overlap, the one on top comes later (document order, for tiles stacked as siblings). The recording draws them in that order. Called for every frame, so it caches nothing. |
@@ -272,6 +272,15 @@ carries out the effects it returns. The statuses are `idle → waiting → recor
   recording" and "Unknown address" without a Record button, and the popup and the toolbar badge
   say the same. Only Meet reads that state: Zoom counts the user let in only at a meeting number it
   reads in the address, and Teams names a call by its call screen wherever it is.
+- **A call on a screen the provider does not know:** a service redraws its call UI now and then
+  (Teams moved its call toolbar out of the call screen into the app's header in December 2026, and
+  a provider that looked for it inside the call screen saw no call). A provider reads each screen
+  from a list of the layouts seen, newest first, each dated. Where it can also tell a call by its
+  media, it does: Teams' page with its media connected and remote audio playing, but none of the
+  screens the provider knows, is a call (`MeetingState.unknownLayout` says what the provider looked
+  for). It records like any other; what the provider reads off the screen (who is there, the
+  microphone, the number of people) is missing from it, and the page session says so in
+  Diagnostics, once.
 - **A full backlog:** the extension took none of the page's chunks until it held its limit
   (64 MiB for recordings with video, 64 MiB for audio-only ones, the stopped recordings' chunks
   included). The recording stops, keeping every chunk, and a new one starts in the same status:

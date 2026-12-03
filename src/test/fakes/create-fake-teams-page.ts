@@ -2,6 +2,10 @@
  * Builds Microsoft Teams' call DOM in happy-dom, with the attributes the real page has (verified
  * live in Firefox on 2026-10-01): the pre-join / connecting / lobby screens, the call screen with
  * its toolbar, and stage tiles. Names are invented.
+ *
+ * The call screen comes in the layouts Teams has shown it in (`FakeTeamsLayout`): the toolbar
+ * inside the call screen (2026-09), and the toolbar in the app's header beside it, with other
+ * attributes on the microphone and People buttons (2026-12, teams.cloud.microsoft).
  */
 import {
   createFakeVideoTile,
@@ -9,6 +13,9 @@ import {
 } from '@/test/fakes/create-fake-video-tile';
 
 export type FakeTeamsMic = 'on' | 'off' | 'prohibited';
+
+/** When Teams was seen drawing its call screen that way. */
+type FakeTeamsLayout = '2026-09' | '2026-12';
 
 export interface FakeTeamsTileOptions {
   /** The participant's display name (Teams puts it in `data-tid`). */
@@ -29,6 +36,8 @@ export interface FakeTeamsCallOptions {
   /** Text of the roster badge (participants including the user); null leaves the badge out. */
   roster?: string | null;
   tiles?: FakeTeamsTileOptions[];
+  /** The call screen's layout; 2026-09 by default. */
+  layout?: FakeTeamsLayout;
 }
 
 export interface FakeTeamsPage {
@@ -37,7 +46,10 @@ export interface FakeTeamsPage {
   showConnecting(): HTMLElement;
   /** The lobby: Teams keeps the pre-join controls inside it. */
   showLobby(options?: { micOn?: boolean }): HTMLElement;
-  /** The call screen: toolbar (mic, roster, hang up) and the stage with its tiles. */
+  /**
+   * The call screen: toolbar (mic, roster, hang up) and the stage with its tiles. Returns the
+   * element that holds both: the call screen in 2026-09, the app's layout areas in 2026-12.
+   */
   showCall(options?: FakeTeamsCallOptions): HTMLElement;
   /** A stage tile on its own (appended by the caller). */
   createTile(options?: FakeTeamsTileOptions): HTMLElement;
@@ -111,6 +123,35 @@ export function createFakeTeamsPage(doc: Document): FakeTeamsPage {
     );
   };
 
+  /**
+   * 2026-12: the toolbar sits in the app's header area, the call screen in its main area. The
+   * microphone button says its state in `data-state`, the People button its count in a tile.
+   */
+  const headerToolbarCall = (mic: FakeTeamsMic | null, roster: string | null, stage: Node) => {
+    const tile = roster === null ? [] : [el('span', { 'data-tid': 'roster-button-tile' })];
+    for (const node of tile) node.textContent = roster;
+    const button = (id: string, children: Node[] = [], attributes = {}) =>
+      el('button', { id, 'data-inp': id, ...attributes }, children);
+    const micButton =
+      mic === null ? [] : [button('microphone-button', [], { 'data-state': `mic-${mic}` })];
+    return el('div', { 'data-tid': 'app-layout-area--unified-areas' }, [
+      el('div', { 'data-tid': 'app-layout-area--header' }, [
+        el('div', { 'data-tid': 'ubar-toolbar-wrapper' }, [
+          el('div', { 'data-tid': 'ubar-horizontal-middle-end', role: 'toolbar' }, [
+            button('roster-button', [el('span', {}, tile)]),
+            ...micButton,
+          ]),
+          el('div', { 'data-tid': 'ubar-horizontal-end', role: 'group' }, [
+            button('hangup-button'),
+          ]),
+        ]),
+      ]),
+      el('div', { 'data-tid': 'app-layout-area--main' }, [
+        el('div', { 'data-cid': 'call-screen-wrapper' }, [stage]),
+      ]),
+    ]);
+  };
+
   const show = (node: HTMLElement): HTMLElement => {
     doc.body.append(node);
     return node;
@@ -122,7 +163,9 @@ export function createFakeTeamsPage(doc: Document): FakeTeamsPage {
     showConnecting: () => show(screen('calling-connecting-screen')),
     showLobby: ({ micOn = true } = {}) =>
       show(screen('calling-lobby-screen', prejoinControls(micOn, true))),
-    showCall({ mic = 'on', roster = null, tiles = [] } = {}) {
+    showCall({ mic = 'on', roster = null, tiles = [], layout = '2026-09' } = {}) {
+      const stage = el('div', { 'data-tid': 'modern-stage-wrapper' }, tiles.map(createTile));
+      if (layout === '2026-12') return show(headerToolbarCall(mic, roster, stage));
       const badge = roster === null ? [] : [el('span', { 'data-tid': 'toolbar-item-badge' })];
       for (const node of badge) node.textContent = roster;
       const micButton =
@@ -138,7 +181,7 @@ export function createFakeTeamsPage(doc: Document): FakeTeamsPage {
           el('button', { id: 'roster-button' }, badge),
           ...micButton,
           el('button', { id: 'hangup-button' }),
-          el('div', { 'data-tid': 'modern-stage-wrapper' }, tiles.map(createTile)),
+          stage,
         ]),
       );
     },

@@ -39,6 +39,13 @@ export interface FixtureTarget {
    */
   unknownAddresses?: { path: string; shape: string }[];
   /**
+   * Other layouts the fake page draws its call in (`layout=<name>` in the query), as the service
+   * redrew its call UI: a `known` one the provider reads like the first, and one with none of the
+   * markers the provider knows, which it must still record by the call's media and name in
+   * Diagnostics. Without it scenario 105 is skipped.
+   */
+  callLayouts?: { name: string; known: boolean }[];
+  /**
    * The service holds a call where WebRTC is switched off (Zoom's web client, over WebSockets) and
    * the fake page models it. Scenario 79 then records a call in a browser without WebRTC.
    */
@@ -93,6 +100,11 @@ const TARGETS: FixtureTarget[] = [
       '/teams/light-meetings/launch?anon=true&coords=eyJjb252ZXJzYXRpb25JZCI6IjE5Om1lZXRpbmdfWm1sNGRIVnlaUzFqWVd4c0B0aHJlYWQudjIiLCJ0ZW5hbnRJZCI6IjExMTExMTExLTIyMjItNDMzMy04NDQ0LTU1NTU1NTU1NTU1NSJ9',
     noMeetingPath: '/teams/v2/',
     tiles: { call: 2, sharing: 3 },
+    // Teams moved its call toolbar into the app's header in December 2026.
+    callLayouts: [
+      { name: '2026-12', known: true },
+      { name: 'unknown', known: false },
+    ],
     names: { self: 'Zen Recorder guest', remote: 'Ana Silva' },
     supports: { shareBy: true, self: true, count: true, selfShare: true, micStates: true },
   },
