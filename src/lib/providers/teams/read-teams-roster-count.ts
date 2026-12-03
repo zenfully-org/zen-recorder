@@ -1,11 +1,17 @@
 const COUNT_RE = /^(\d+)\+?$/;
 
 /**
- * How many people are in the call, the user included, as shown on the People button's badge; null
- * when the badge is not there or does not show a number.
+ * Where the People button shows its count, newest first: in a tile (2026-12) or a badge
+ * (2026-09).
  */
+const COUNTS = [
+  '#roster-button [data-tid="roster-button-tile"]',
+  '#roster-button [data-tid="toolbar-item-badge"]',
+].join(', ');
+
+/** The number of people in the call, the user included, as the People button shows it. */
 export function readTeamsRosterCount(root: ParentNode): number | null {
-  const badge = root.querySelector('#roster-button [data-tid="toolbar-item-badge"]');
+  const badge = root.querySelector(COUNTS);
   const count = COUNT_RE.exec(badge?.textContent?.trim() ?? '')?.[1];
   return count === undefined ? null : Number(count);
 }

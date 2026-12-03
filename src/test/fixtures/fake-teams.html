@@ -39,7 +39,11 @@
       <code>[data-stream-type]</code> tiles. The microphone is sent through a clone of the
       <code>getUserMedia</code> track, and muting only disables that clone and swaps the toolbar
       icon. Add <code>?lobby=hold</code> to stay in the lobby until "Admit" is clicked. At
-      <code>/teams/v2/</code> it opens on Teams' app, with no call.
+      <code>/teams/v2/</code> it opens on Teams' app, with no call. <code>?layout=2026-12</code>
+      draws the call the way Teams did from December 2026 (the toolbar in the app's header, beside
+      the call screen; the microphone's state in <code>data-state</code>; the People count in a
+      tile), and <code>?layout=unknown</code> draws it with none of the markers the recorder knows,
+      as Teams' next redraw might.
     </p>
     <p id="driver">
       <button id="start" type="button">Join now</button>
@@ -62,6 +66,9 @@
       const REMOTE_NAME = 'Ana Silva';
       const LOBBY_MS = 1500;
       const holdInLobby = new URLSearchParams(location.search).get('lobby') === 'hold';
+      const LAYOUT = new URLSearchParams(location.search).get('layout') ?? '2026-09';
+      /** Where each layout shows the People count. */
+      const PEOPLE_COUNT = '#roster-button [data-tid="toolbar-item-badge"], #roster-button [data-tid="roster-button-tile"], [data-tid="people-count"]';
 
       const logEl = document.getElementById('log');
       const log = (...args) => {
@@ -208,26 +215,66 @@
         return svg;
       }
 
-      function callScreen() {
-        const mic = el('button', { type: 'button', id: 'mic-button' }, [micIcon(), ' Mic']);
-        mic.addEventListener('click', () => setMuted(state.micOn));
-        const hangupButton = text('button', 'Leave', { type: 'button', id: 'hangup-button' });
-        hangupButton.addEventListener('click', hangup);
-        return el('div', { 'data-cid': 'call-screen-wrapper' }, [
-          el('div', { role: 'toolbar' }, [
-            text('button', 'Chat', { type: 'button', id: 'chat-button' }),
-            el('button', { type: 'button', id: 'roster-button' }, ['People', text('span', String(state.others.length + 1), { 'aria-hidden': 'true', 'data-tid': 'toolbar-item-badge' })]),
-            text('button', 'More', { type: 'button', id: 'callingButtons-showMoreBtn' }),
-            text('button', 'Camera', { type: 'button', id: 'video-button' }),
-            mic,
-            text('button', 'Share', { type: 'button', id: 'screenshare-button' }),
-            hangupButton,
+      function stageWrapper() {
+        return el('div', { 'data-tid': 'modern-stage-wrapper' }, [
+          el('div', { 'data-test-segment-type': 'central', id: 'segment-central' }),
+          el('div', { 'data-test-segment-type': 'side', id: 'segment-side' }, [
+            el('div', { 'data-tid': 'MixedStage-wrapper', 'data-participant-count': String(state.others.length + 1), id: 'mixed-stage' }),
           ]),
-          el('div', { 'data-tid': 'modern-stage-wrapper' }, [
-            el('div', { 'data-test-segment-type': 'central', id: 'segment-central' }),
-            el('div', { 'data-test-segment-type': 'side', id: 'segment-side' }, [
-              el('div', { 'data-tid': 'MixedStage-wrapper', 'data-participant-count': String(state.others.length + 1), id: 'mixed-stage' }),
+        ]);
+      }
+
+      /** The toolbar's microphone button, in the layout's own way of saying its state. */
+      function micButton() {
+        const button = LAYOUT === '2026-09'
+          ? el('button', { type: 'button', id: 'mic-button' }, [micIcon(), ' Mic'])
+          : LAYOUT === '2026-12'
+            ? text('button', 'Mic', { type: 'button', id: 'microphone-button', 'data-inp': 'microphone-button', 'data-state': state.micOn ? 'mic-on' : 'mic-off' })
+            : text('button', 'Mic', { type: 'button', id: 'mic-toggle', 'aria-pressed': String(!state.micOn) });
+        button.addEventListener('click', () => setMuted(state.micOn));
+        return button;
+      }
+
+      function callScreen() {
+        const hangupButton = LAYOUT === 'unknown'
+          ? text('button', 'Leave', { type: 'button', id: 'leave-call' })
+          : text('button', 'Leave', { type: 'button', id: 'hangup-button', 'data-inp': 'hangup-button' });
+        hangupButton.addEventListener('click', hangup);
+        const people = String(state.others.length + 1);
+        if (LAYOUT === '2026-09') {
+          return el('div', { 'data-cid': 'call-screen-wrapper' }, [
+            el('div', { role: 'toolbar' }, [
+              text('button', 'Chat', { type: 'button', id: 'chat-button' }),
+              el('button', { type: 'button', id: 'roster-button' }, ['People', text('span', people, { 'aria-hidden': 'true', 'data-tid': 'toolbar-item-badge' })]),
+              text('button', 'More', { type: 'button', id: 'callingButtons-showMoreBtn' }),
+              text('button', 'Camera', { type: 'button', id: 'video-button' }),
+              micButton(),
+              text('button', 'Share', { type: 'button', id: 'screenshare-button' }),
+              hangupButton,
             ]),
+            stageWrapper(),
+          ]);
+        }
+        // 2026-12: the toolbar in the app's header, the call screen in its main area. The unknown
+        // layout keeps that shape and renames every marker the recorder reads.
+        const known = LAYOUT === '2026-12';
+        const roster = known
+          ? el('button', { type: 'button', id: 'roster-button', 'data-inp': 'roster-button' }, [text('span', people, { 'data-tid': 'roster-button-tile' }), ' People'])
+          : el('button', { type: 'button', id: 'people' }, [text('span', people, { 'data-tid': 'people-count' }), ' People']);
+        return el('div', { 'data-tid': 'app-layout-area--unified-areas' }, [
+          el('div', { 'data-tid': 'app-layout-area--header' }, [
+            el('div', { 'data-tid': known ? 'ubar-toolbar-wrapper' : 'call-controls' }, [
+              el('div', { role: 'toolbar' }, [
+                text('button', 'Chat', { type: 'button', id: 'chat-button' }),
+                roster,
+                text('button', 'Camera', { type: 'button', id: 'video-button' }),
+                micButton(),
+              ]),
+              el('div', { role: 'group' }, [hangupButton]),
+            ]),
+          ]),
+          el('div', { 'data-tid': 'app-layout-area--main' }, [
+            el('div', known ? { 'data-cid': 'call-screen-wrapper' } : { 'data-cid': 'meeting-stage' }, [stageWrapper()]),
           ]),
         ]);
       }
@@ -270,7 +317,7 @@
         );
         const people = String(state.others.length + 1);
         stage.setAttribute('data-participant-count', people);
-        document.querySelector('#roster-button [data-tid="toolbar-item-badge"]').textContent = people;
+        document.querySelector(PEOPLE_COUNT).textContent = people;
         if (state.selfView) placeSelfView();
       }
 
@@ -338,7 +385,7 @@
       function setMuted(muted) {
         state.micOn = !muted;
         applyMicState();
-        document.querySelector('#mic-button svg')?.replaceWith(micIcon());
+        document.querySelector('#mic-button, #microphone-button, #mic-toggle')?.replaceWith(micButton());
         const toggle = document.querySelector('[data-tid="toggle-mute"]');
         if (toggle) {
           toggle.checked = state.micOn;

@@ -21,8 +21,29 @@ describe('readTeamsCallScreen', () => {
     expect(readTeamsCallScreen(document)).toBe(expected);
   });
 
-  it('does not take a call screen without the hang-up button for the call', () => {
-    page.showCall().querySelector('#hangup-button')?.remove();
+  // Teams moved the call toolbar out of the call screen into the app's header (2026-12).
+  it.each(['2026-09', '2026-12'] as const)('recognizes the call in its %s layout', (layout) => {
+    page.showCall({ layout });
+    expect(readTeamsCallScreen(document)).toBe('call');
+  });
+
+  it.each(['2026-09', '2026-12'] as const)(
+    'does not take a %s call screen without the hang-up button for the call',
+    (layout) => {
+      page.showCall({ layout }).querySelector('#hangup-button')?.remove();
+      expect(readTeamsCallScreen(document)).toBe('none');
+    },
+  );
+
+  it('knows the hang-up button by its data-inp too, in case Teams drops its id', () => {
+    page.showCall({ layout: '2026-12' }).querySelector('#hangup-button')?.removeAttribute('id');
+    expect(readTeamsCallScreen(document)).toBe('call');
+  });
+
+  it('takes no hang-up button outside a call toolbar or call screen for a call', () => {
+    const button = document.createElement('button');
+    button.id = 'hangup-button';
+    document.body.append(button);
     expect(readTeamsCallScreen(document)).toBe('none');
   });
 
@@ -38,5 +59,9 @@ describe('readTeamsCallScreen', () => {
     page.showCall();
     page.showPrejoin();
     expect(readTeamsCallScreen(document)).toBe('prejoin');
+    document.body.replaceChildren();
+    page.showCall({ layout: '2026-12' });
+    page.showLobby();
+    expect(readTeamsCallScreen(document)).toBe('lobby');
   });
 });

@@ -333,6 +333,14 @@ Google Meet calls show this. Teams knows a call by its call screen, wherever its
 by its meeting number: at an address Zen Recorder does not know, a Zoom meeting looks like no call
 at all, and nothing says so yet.
 
+### A call screen Zen Recorder does not know yet
+
+Microsoft Teams redraws its call screen now and then. Zen Recorder still records a Teams call whose
+screen it does not know, by the call's sound and video, but cannot read off the screen who is in
+the call, whether your microphone is muted or how many people there are: the notes leave those
+out. The Diagnostics log says so in one line, `in a call on a screen this version does not know`.
+Check for an update; if none knows the screen yet, a bug report with that line tells us to learn it.
+
 ### An update or a reload in the middle of a call
 
 Zen Recorder survives extension reloads and updates mid-call: the recorder inside the page keeps

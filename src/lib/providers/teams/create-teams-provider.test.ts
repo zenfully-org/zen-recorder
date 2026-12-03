@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CaptureListener, MeetingLocation } from '@/lib/providers/types';
 import { describeProviderContract } from '@/test/describe-provider-contract';
 import { createFakeCaptureWindow } from '@/test/fakes/create-fake-capture-window';
+import { createFakeMediaStreamTrack } from '@/test/fakes/create-fake-media-stream-track';
 import { createFakeTeamsPage } from '@/test/fakes/create-fake-teams-page';
 import { createTeamsProvider } from './create-teams-provider';
 import { getTeamsDescriptor } from './get-teams-descriptor';
@@ -240,6 +241,101 @@ describe('createTeamsProvider', () => {
         .findTiles(document)
         .map((tile) => tile.name),
     ).toEqual(['Ana Silva', 'Zen Recorder guest']);
+  });
+});
+
+describe('createTeamsProvider, in the 2026-12 layout', () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  it('reads the call in its 2026-12 layout, the toolbar in the app header', () => {
+    document.title = '(26) Calendar | Weekly sync | Microsoft Teams';
+    teams.showCall({ layout: '2026-12', roster: '6', mic: 'off', tiles: twoTiles });
+    const provider = createTeamsProvider();
+    expect(provider.readMeeting({ location: appPage(), document })).toEqual({
+      meetingId: 'teams-call',
+      title: 'Calendar | Weekly sync',
+      admitted: true,
+      remoteParticipants: 5,
+    });
+    expect(provider.readMicMuted?.(document)).toBe(true);
+    expect(provider.readPresence({ location: appPage(), document })).toMatchObject({ count: 6 });
+  });
+});
+
+describe('createTeamsProvider, on a call screen it does not know', () => {
+  beforeEach(() => {
+    document.title = 'Weekly sync | Microsoft Teams';
+    document.body.replaceChildren();
+  });
+
+  /** A call whose screen Teams redrew: no marker this version knows, its media connected. */
+  function callInUnknownLayout({ remoteAudio = true } = {}) {
+    const page = createFakeCaptureWindow();
+    const provider = createTeamsProvider();
+    provider.installCapture(page.win, listener);
+    const connection = page.openConnection();
+    connection.setConnectionState('connected');
+    if (remoteAudio) connection.emitTrack(createFakeMediaStreamTrack({ kind: 'audio' }));
+    const screen = document.createElement('div');
+    screen.setAttribute('data-tid', 'some-new-call-screen');
+    document.body.append(screen);
+    return { provider, connection, page };
+  }
+
+  it('records a call by its media, and says what it did not find', () => {
+    const { provider } = callInUnknownLayout();
+    const meeting = provider.readMeeting({ location: guestPage(), document });
+    expect(meeting).toEqual({
+      meetingId: MEETING_ID,
+      title: 'Weekly sync',
+      admitted: true,
+      remoteParticipants: null,
+      unknownLayout: expect.stringContaining('hang-up button'),
+    });
+    expect(provider.readMeeting({ location: appPage(), document }).meetingId).toBe(MEETING_ID);
+    // Nothing the provider knows says who is in the call.
+    expect(provider.readPresence({ location: appPage(), document })).toBeNull();
+  });
+
+  it('gives a call by its media without anything in the URL the generic id', () => {
+    const { provider } = callInUnknownLayout();
+    expect(provider.readMeeting({ location: appPage(), document })).toMatchObject({
+      meetingId: 'teams-call',
+      admitted: true,
+    });
+  });
+
+  it('takes no connection without remote audio for a call', () => {
+    const { provider } = callInUnknownLayout({ remoteAudio: false });
+    expect(provider.readMeeting({ location: appPage(), document }).meetingId).toBeNull();
+  });
+
+  it('ends the call by its media once the media closes', () => {
+    const { provider, connection } = callInUnknownLayout();
+    expect(provider.readMeeting({ location: appPage(), document }).admitted).toBe(true);
+    connection.close();
+    expect(provider.readMeeting({ location: appPage(), document })).toEqual({
+      meetingId: null,
+      title: 'Weekly sync',
+      admitted: false,
+      remoteParticipants: null,
+    });
+  });
+
+  it('lets a screen it knows win over the media', () => {
+    const { provider } = callInUnknownLayout();
+    teams.showLobby();
+    expect(provider.readMeeting({ location: appPage(), document })).toEqual({
+      meetingId: 'teams-call',
+      title: 'Weekly sync',
+      admitted: false,
+      remoteParticipants: null,
+    });
+    document.body.replaceChildren();
+    teams.showCall({ roster: '3' });
+    expect(provider.readMeeting({ location: appPage(), document })).not.toHaveProperty(
+      'unknownLayout',
+    );
   });
 });
 

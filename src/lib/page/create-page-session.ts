@@ -7,7 +7,6 @@
 import { adaptVideoRate } from '@/lib/page/adapt-video-rate';
 import { audioOnlyReasonOf } from '@/lib/page/audio-only-reason-of';
 import { canStartAudioContext } from '@/lib/page/can-start-audio-context';
-import { createAddressReport } from '@/lib/page/create-address-report';
 import { createAudioStartWatch } from '@/lib/page/create-audio-start-watch';
 import { createAudioWarmup, type WarmContext } from '@/lib/page/create-audio-warmup';
 import {
@@ -21,6 +20,7 @@ import {
   type EncodedChunk,
   type Encoder,
 } from '@/lib/page/create-media-recorder-encoder';
+import { createMeetingReports } from '@/lib/page/create-meeting-reports';
 import { createMicMirror, type MicMirror } from '@/lib/page/create-mic-mirror';
 import { createMicWatcher } from '@/lib/page/create-mic-watcher';
 import { createMixer, MIXER_CONTEXT_OPTIONS, type Mixer } from '@/lib/page/create-mixer';
@@ -510,11 +510,14 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     admitted: meeting.admitted,
   });
 
-  /** A call the provider cannot name records nothing: Diagnostics say so, once per address. */
-  const reportAddress = createAddressReport({ readLocation: deps.readLocation, log });
+  /**
+   * Diagnostics say once what the provider could not read: an unknown address records nothing, an
+   * unknown screen records by its media.
+   */
+  const reportMeeting = createMeetingReports({ readLocation: deps.readLocation, log });
   const updateInputs = (): void => {
     meeting = readMeeting();
-    reportAddress(meeting);
+    reportMeeting(meeting);
     if (meeting.meetingId === null) videoGate.reset();
     warmup.hold(meeting.meetingId !== null);
     const inputs = readInputs();
