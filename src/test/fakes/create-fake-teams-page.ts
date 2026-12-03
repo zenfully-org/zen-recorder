@@ -14,6 +14,13 @@ import {
 
 export type FakeTeamsMic = 'on' | 'off' | 'prohibited';
 
+/** The 2026-12 microphone button's `data-state` for each microphone state. */
+const MIC_STATES = {
+  on: 'mic',
+  off: 'mic-off',
+  prohibited: 'mic-disabled',
+} as const satisfies Record<FakeTeamsMic, string>;
+
 /** When Teams was seen drawing its call screen that way. */
 type FakeTeamsLayout = '2026-09' | '2026-12';
 
@@ -125,7 +132,8 @@ export function createFakeTeamsPage(doc: Document): FakeTeamsPage {
 
   /**
    * 2026-12: the toolbar sits in the app's header area, the call screen in its main area. The
-   * microphone button says its state in `data-state`, the People button its count in a tile.
+   * microphone button says its state in `data-state`, in the values Teams' own code writes (`mic`
+   * when on, never `mic-on`), the People button its count in a tile.
    */
   const headerToolbarCall = (mic: FakeTeamsMic | null, roster: string | null, stage: Node) => {
     const tile = roster === null ? [] : [el('span', { 'data-tid': 'roster-button-tile' })];
@@ -133,7 +141,7 @@ export function createFakeTeamsPage(doc: Document): FakeTeamsPage {
     const button = (id: string, children: Node[] = [], attributes = {}) =>
       el('button', { id, 'data-inp': id, ...attributes }, children);
     const micButton =
-      mic === null ? [] : [button('microphone-button', [], { 'data-state': `mic-${mic}` })];
+      mic === null ? [] : [button('microphone-button', [], { 'data-state': MIC_STATES[mic] })];
     return el('div', { 'data-tid': 'app-layout-area--unified-areas' }, [
       el('div', { 'data-tid': 'app-layout-area--header' }, [
         el('div', { 'data-tid': 'ubar-toolbar-wrapper' }, [

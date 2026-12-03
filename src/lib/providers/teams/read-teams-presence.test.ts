@@ -141,4 +141,18 @@ describe('readTeamsPresence', () => {
     teams.showCall({ mic, tiles: [ANA, SELF] });
     expect(readTeamsPresence(document)?.selfMic).toBe(selfMic);
   });
+
+  it.each<[string, MicState | null]>([
+    ['mic-volume-renderer', 'live'],
+    ['mic-disabled', 'muted'],
+    // Neither way: the notes say what they cannot tell, not a guess.
+    ['mic-unmute-pending', null],
+    ['mic-new-state', null],
+  ])('reads the 2026-12 microphone button %j as %j', (state, selfMic) => {
+    teams
+      .showCall({ layout: '2026-12', tiles: [ANA, SELF] })
+      .querySelector('#microphone-button')
+      ?.setAttribute('data-state', state);
+    expect(readTeamsPresence(document)?.selfMic).toBe(selfMic);
+  });
 });

@@ -36,3 +36,18 @@ describe('createPageSession, a call on a screen the provider does not know', () 
     expect(logs.filter((line) => /does not know/.test(line))).toEqual([]);
   });
 });
+
+describe('createPageSession, a microphone button in a state the provider does not know', () => {
+  it('says so once in Diagnostics while the call records', async () => {
+    const { provider } = createFakeMeetingProvider({ unknownMicState: 'mic-live' });
+    const { session, logs, startInCall } = setup({ provider });
+    await startInCall();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(session.getSnapshot()).toMatchObject({ state: 'recording' });
+    expect(
+      logs.filter((line) =>
+        /microphone button shows a state this version does not know/.test(line),
+      ),
+    ).toEqual([expect.stringMatching(/\(mic-live\): recording the microphone as if it were on$/)]);
+  });
+});

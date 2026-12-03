@@ -72,6 +72,13 @@ export interface MeetingState {
    * session writes it to Diagnostics once, so the first call after such a change shows it.
    */
   unknownLayout?: string;
+  /**
+   * Set only while the user is in the call and the page shows its microphone control in a state
+   * the provider does not know (the service started writing a new value): that value, in letters,
+   * digits, `-` and `_`, at most 40 characters. The provider's `readMicMuted` cannot tell then, so
+   * the microphone records; the page session writes it to Diagnostics once per value.
+   */
+  unknownMicState?: string;
 }
 
 /** A person in the call, as the page shows them. */

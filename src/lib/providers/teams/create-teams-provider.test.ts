@@ -262,6 +262,65 @@ describe('createTeamsProvider, in the 2026-12 layout', () => {
   });
 });
 
+describe('createTeamsProvider, reading the 2026-12 microphone button', () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  /** A 2026-12 call whose microphone button says `state`, read as the page session reads it. */
+  function showMic(provider: ReturnType<typeof createTeamsProvider>, state: string) {
+    document.body.replaceChildren();
+    teams
+      .showCall({ layout: '2026-12', mic: 'on' })
+      .querySelector('#microphone-button')
+      ?.setAttribute('data-state', state);
+    return {
+      meeting: provider.readMeeting({ location: appPage(), document }),
+      muted: provider.readMicMuted?.(document),
+    };
+  }
+
+  // A call joined muted, then unmuted, recorded silence for an hour: `mic` read as nothing kept
+  // the "muted" of `mic-off`, and `mic-volume-renderer` read as muted.
+  it.each(['mic', 'mic-volume-renderer', 'mic-speaker-muted'])(
+    'records the microphone once it turns %s after joining muted',
+    (state) => {
+      const provider = createTeamsProvider();
+      expect(showMic(provider, 'mic-off').muted).toBe(true);
+      expect(showMic(provider, state).muted).toBe(false);
+    },
+  );
+
+  it('keeps what the button said while Teams switches the microphone', () => {
+    const provider = createTeamsProvider();
+    expect(showMic(provider, 'mic-unmute-pending').muted).toBeNull();
+    showMic(provider, 'mic-off');
+    expect(showMic(provider, 'mic-unmute-pending').muted).toBe(true);
+    showMic(provider, 'mic');
+    expect(showMic(provider, 'mic-mute-pending').muted).toBe(false);
+  });
+
+  it('records the microphone while the button says a state it does not know, and names it', () => {
+    const provider = createTeamsProvider();
+    showMic(provider, 'mic-off');
+    expect(showMic(provider, 'mic-live-new')).toEqual({
+      meeting: expect.objectContaining({ admitted: true, unknownMicState: 'mic-live-new' }),
+      muted: null,
+    });
+    // Off screen, the call keeps what the button said last: that it could not tell.
+    document.body.replaceChildren();
+    expect(provider.readMicMuted?.(document)).toBeNull();
+  });
+
+  it('names no state it knows, and none outside the call', () => {
+    const provider = createTeamsProvider();
+    expect(showMic(provider, 'mic').meeting).not.toHaveProperty('unknownMicState');
+    document.body.replaceChildren();
+    teams.showLobby();
+    expect(provider.readMeeting({ location: appPage(), document })).not.toHaveProperty(
+      'unknownMicState',
+    );
+  });
+});
+
 describe('createTeamsProvider, on a call screen it does not know', () => {
   beforeEach(() => {
     document.title = 'Weekly sync | Microsoft Teams';

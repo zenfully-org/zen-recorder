@@ -9,7 +9,7 @@
  */
 import { keyPeopleByName } from '@/lib/providers/key-people-by-name';
 import { readTeamsCallScreen } from '@/lib/providers/teams/read-teams-call-screen';
-import { readTeamsMicMuted } from '@/lib/providers/teams/read-teams-mic-muted';
+import { readTeamsMicState } from '@/lib/providers/teams/read-teams-mic-state';
 import { readTeamsRosterCount } from '@/lib/providers/teams/read-teams-roster-count';
 import type { MeetingPresence, MicState, ScreenShareState } from '@/lib/providers/types';
 
@@ -47,9 +47,10 @@ function readShare(root: ParentNode, selfName: string | null): ScreenShareState 
 }
 
 function readMic(root: ParentNode): MicState | null {
-  const muted = readTeamsMicMuted(root);
-  if (muted === null) return null;
-  return muted ? 'muted' : 'live';
+  const mic = readTeamsMicState(root);
+  if (mic?.kind === 'on') return 'live';
+  if (mic?.kind === 'muted') return 'muted';
+  return null;
 }
 
 export function readTeamsPresence(root: ParentNode): MeetingPresence | null {

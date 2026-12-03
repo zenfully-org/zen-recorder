@@ -10,10 +10,14 @@
  *
  *   - A layout the provider knows: the call records on its own once someone else is in it, the
  *     recorder counts the people from the page (a join moves the count), and Diagnostics say
- *     nothing about the screen.
+ *     nothing about the screen. The microphone follows the page's button: silent while muted,
+ *     heard once unmuted. Teams writes `mic` into the 2026-12 button when the microphone is on,
+ *     not the `mic-on` the provider looked for, so a call joined muted recorded the user as
+ *     muted to its end.
  *   - A layout with none of the markers the provider knows: the call records all the same, by its
  *     media, and Diagnostics say once that the screen is unknown.
- *   - Each hang-up saves one file with audio and video.
+ *   - Each hang-up saves one file with audio and video, and the user's microphone is heard after
+ *     the unmute in both layouts (one the provider cannot read records the microphone).
  *
  * Every check is made and reported before the scenario fails. Other providers skip it.
  */
@@ -28,7 +32,9 @@ import {
   openMeeting,
   overlayState,
   pageDiagnostics,
+  recordingStartedAt,
   sleep,
+  toneLevel,
   waitFor,
   waitForNewRecording,
 } from './harness';
@@ -41,6 +47,16 @@ import { waitForEveryTrack } from './wait-for-every-track';
 const LINE = /in a call on a screen this version does not know/;
 /** The page is read once a second: a call must start recording within a few. */
 const START_WITHIN_MS = 20_000;
+/** Firefox's fake microphone plays a 1 kHz tone; the fixtures' remote participants send 440 Hz. */
+const MIC_TONE_HZ = 1000;
+/** How long the microphone stays muted, then unmuted, before the hang-up. */
+const MIC_PHASE_MS = 3_000;
+
+/** When the scenario muted and unmuted the microphone, in seconds into the file. */
+interface MicPhases {
+  mutedAtS: number;
+  unmutedAtS: number;
+}
 
 const snapshotSchema = z.object({
   state: z.string(),
@@ -101,7 +117,7 @@ async function recordInLayout(
       console.log(`    counts the join from the page: ${counted}`);
       if (!counted) problems.push(`${name}: the recorder did not count the join from the page`);
     }
-    await sleep(2_000);
+    const mic = await muteThenUnmute(page);
     const lines = (await pageDiagnostics(page, since)).filter((line) => LINE.test(line));
     for (const line of lines) console.log(`    diagnostics: ${line}`);
     if (lines.length !== (known ? 0 : 1)) {
@@ -112,9 +128,46 @@ async function recordInLayout(
     const info = await inspectWebm(file);
     console.log(`    file: ${path.basename(file)} → ${describeWebm(info)}`);
     if (info.tracks !== 2 || info.video === null) problems.push(`${name}: the file lacks a track`);
+    problems.push(...checkMicrophone(file, mic, known).map((problem) => `${name}: ${problem}`));
   } finally {
     await page.close();
   }
+}
+
+/** Mutes the microphone on the page's button, then unmutes it: a phase each. */
+async function muteThenUnmute(page: Page): Promise<MicPhases> {
+  const startedAt = await recordingStartedAt(page);
+  const mutedAt = Date.now();
+  await page.evaluate(() => window.__fixture.mute());
+  await sleep(MIC_PHASE_MS);
+  const unmutedAt = Date.now();
+  await page.evaluate(() => window.__fixture.unmute());
+  await sleep(MIC_PHASE_MS);
+  return { mutedAtS: (mutedAt - startedAt) / 1000, unmutedAtS: (unmutedAt - startedAt) / 1000 };
+}
+
+/**
+ * The microphone's tone in the file: heard after the unmute, and, where the provider reads the
+ * button (a known layout), silent while muted. A second at each edge is left out: the recorder
+ * follows the button by polling it.
+ */
+function checkMicrophone(
+  file: string,
+  { mutedAtS, unmutedAtS }: MicPhases,
+  known: boolean,
+): string[] {
+  const phaseS = MIC_PHASE_MS / 1000;
+  const muted = toneLevel(file, MIC_TONE_HZ, mutedAtS + 1, unmutedAtS - 0.5);
+  const live = toneLevel(file, MIC_TONE_HZ, unmutedAtS + 1, unmutedAtS + phaseS - 0.5);
+  console.log(
+    `    microphone: ${muted.toFixed(1)} dBFS while muted, ${live.toFixed(1)} dBFS once unmuted`,
+  );
+  return [
+    ...(live > -40 ? [] : [`the microphone is silent once unmuted (${live.toFixed(1)} dBFS)`]),
+    ...(!known || muted < -50
+      ? []
+      : [`the microphone is heard while muted (${muted.toFixed(1)} dBFS)`]),
+  ];
 }
 
 export async function scenarioCallInOtherLayout(context: ScenarioContext): Promise<void> {

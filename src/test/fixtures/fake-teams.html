@@ -43,8 +43,8 @@
     </p>
     <!--
       ?layout=2026-12 draws the call the way Teams did from December 2026 (the toolbar in the app's
-      header, beside the call screen; the microphone's state in data-state; the People count in a
-      tile), and ?layout=unknown draws it with none of the markers the recorder knows, as Teams'
+      header, beside the call screen; the microphone's state in data-state, `mic` when on and
+      `mic-off` when muted, as Teams' own code writes it; the People count in a tile), and ?layout=unknown draws it with none of the markers the recorder knows, as Teams'
       next redraw might. Kept out of the text above: a taller page moves the stage, and scenarios
       such as 50 read tiles where the window shows them.
     -->
@@ -232,7 +232,7 @@
         const button = LAYOUT === '2026-09'
           ? el('button', { type: 'button', id: 'mic-button' }, [micIcon(), ' Mic'])
           : LAYOUT === '2026-12'
-            ? text('button', 'Mic', { type: 'button', id: 'microphone-button', 'data-inp': 'microphone-button', 'data-state': state.micOn ? 'mic-on' : 'mic-off' })
+            ? text('button', 'Mic', { type: 'button', id: 'microphone-button', 'data-inp': 'microphone-button', 'data-state': state.micOn ? 'mic' : 'mic-off' })
             : text('button', 'Mic', { type: 'button', id: 'mic-toggle', 'aria-pressed': String(!state.micOn) });
         button.addEventListener('click', () => setMuted(state.micOn));
         return button;
