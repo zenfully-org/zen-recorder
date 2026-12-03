@@ -12,6 +12,21 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.5.6 - 2026-12-03
+
+### Added
+
+- A Microsoft Teams call whose screen Zen Recorder does not know yet, because Teams redrew it, still
+  records, by the call's sound and video. The notes then leave out who was in the call, and the
+  Diagnostics log says so in one line, which tells us what to learn in a bug report (#318)
+
+### Fixed
+
+- Microsoft Teams calls in Teams' new web layout, where the call's buttons sit at the top of the
+  window, record again, with the number of people and your microphone's mute. Before, Zen Recorder
+  saw no call there: nothing recorded, not even on Record, and nothing said why. The file name and
+  the notes also leave out the unread count Teams now puts in front of the tab's title (#318)
+
 ## 0.5.5 - 2026-11-06
 
 ### Fixed
