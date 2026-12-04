@@ -260,6 +260,24 @@ describe('createTeamsProvider, in the 2026-12 layout', () => {
     expect(provider.readMicMuted?.(document)).toBe(true);
     expect(provider.readPresence({ location: appPage(), document })).toMatchObject({ count: 6 });
   });
+
+  it('carries the meeting from the pre-join screen into the call, so a recording started there goes on', () => {
+    const provider = createTeamsProvider();
+    teams.showPrejoin();
+    expect(provider.readMeeting({ location: guestPage(), document })).toMatchObject({
+      meetingId: MEETING_ID,
+      admitted: false,
+    });
+    document.body.replaceChildren();
+    teams.showLobby();
+    expect(provider.readMeeting({ location: guestPage(), document }).meetingId).toBe(MEETING_ID);
+    document.body.replaceChildren();
+    teams.showCall({ layout: '2026-12', roster: '2', tiles: twoTiles });
+    expect(provider.readMeeting({ location: appPage(), document })).toMatchObject({
+      meetingId: MEETING_ID,
+      admitted: true,
+    });
+  });
 });
 
 describe('createTeamsProvider, reading the 2026-12 microphone button', () => {
@@ -378,6 +396,26 @@ describe('createTeamsProvider, on a call screen it does not know', () => {
       title: 'Weekly sync',
       admitted: false,
       remoteParticipants: null,
+    });
+  });
+
+  it('carries the meeting from the lobby into a call on a screen it does not know', () => {
+    const page = createFakeCaptureWindow();
+    const provider = createTeamsProvider();
+    provider.installCapture(page.win, listener);
+    teams.showPrejoin();
+    expect(provider.readMeeting({ location: guestPage(), document }).meetingId).toBe(MEETING_ID);
+    // Teams connects the call's media in its lobby, and the mixed remote track comes with it.
+    document.body.replaceChildren();
+    teams.showLobby();
+    const connection = page.openConnection();
+    connection.setConnectionState('connected');
+    connection.emitTrack(createFakeMediaStreamTrack({ kind: 'audio' }));
+    expect(provider.readMeeting({ location: guestPage(), document }).admitted).toBe(false);
+    document.body.replaceChildren();
+    expect(provider.readMeeting({ location: appPage(), document })).toMatchObject({
+      meetingId: MEETING_ID,
+      admitted: true,
     });
   });
 
