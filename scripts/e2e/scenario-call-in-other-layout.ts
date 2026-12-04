@@ -23,7 +23,7 @@
  */
 import path from 'node:path';
 import type { Page } from 'puppeteer';
-import { z } from 'zod';
+import { describeRecorder } from './describe-recorder';
 import {
   currentRecordingId,
   describeWebm,
@@ -38,9 +38,9 @@ import {
   waitFor,
   waitForNewRecording,
 } from './harness';
+import { layoutUrl } from './layout-url';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
-import type { FixtureTarget } from './targets';
-import { meetingUrl } from './targets';
+import { readCallSnapshot } from './read-call-snapshot';
 import { waitForEveryTrack } from './wait-for-every-track';
 
 /** The Diagnostics line of a call recognized by its media alone. */
@@ -56,28 +56,6 @@ const MIC_PHASE_MS = 3_000;
 interface MicPhases {
   mutedAtS: number;
   unmutedAtS: number;
-}
-
-const snapshotSchema = z.object({
-  state: z.string(),
-  admitted: z.boolean(),
-  others: z.number().optional(),
-});
-
-const readSnapshot = async (page: Page) =>
-  snapshotSchema.safeParse(await page.evaluate(() => window.__zenRecorderPage?.snapshot() ?? null));
-
-/** What the status card and the recorder say, for a wait that timed out. */
-async function describeRecorder(page: Page): Promise<string> {
-  const snapshot = await readSnapshot(page);
-  const seen = snapshot.success ? JSON.stringify(snapshot.data) : 'no snapshot';
-  return `the status card says ${(await overlayState(page)) ?? 'nothing'}; the recorder reads ${seen}`;
-}
-
-/** The meeting's address with the layout in its query. */
-function layoutUrl(target: FixtureTarget, layout: string): string {
-  const joiner = target.meetingPath.includes('?') ? '&' : '?';
-  return meetingUrl(target, `${target.meetingPath}${joiner}layout=${layout}`);
 }
 
 async function recordInLayout(
@@ -108,7 +86,7 @@ async function recordInLayout(
       const counted = await waitFor(
         'the recorder counting two others',
         async () => {
-          const snapshot = await readSnapshot(page);
+          const snapshot = await readCallSnapshot(page);
           return snapshot.success && snapshot.data.others === 2;
         },
         5_000,
