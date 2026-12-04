@@ -16,22 +16,21 @@
  */
 import path from 'node:path';
 import type { Page } from 'puppeteer';
-import { z } from 'zod';
+import { describeRecorder } from './describe-recorder';
 import {
   currentRecordingId,
   describeWebm,
   inspectWebm,
   listWebm,
   openMeeting,
-  overlayState,
   pressCardButton,
   sleep,
   waitFor,
   waitForNewRecording,
 } from './harness';
+import { layoutUrl } from './layout-url';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
-import type { FixtureTarget } from './targets';
-import { meetingUrl } from './targets';
+import { readCallSnapshot } from './read-call-snapshot';
 import { waitForCardShown } from './wait-for-card-shown';
 import { waitForEveryTrack } from './wait-for-every-track';
 
@@ -41,28 +40,6 @@ const ADMITTED_WITHIN_MS = 20_000;
 const IN_CALL_MS = 4_000;
 /** The file may end up to this much short of the time from Record to Stop (the stop's flush). */
 const DURATION_SLACK_S = 1.5;
-
-const snapshotSchema = z.object({
-  state: z.string(),
-  admitted: z.boolean(),
-  recordingId: z.string().nullable().optional(),
-});
-
-const readSnapshot = async (page: Page) =>
-  snapshotSchema.safeParse(await page.evaluate(() => window.__zenRecorderPage?.snapshot() ?? null));
-
-/** What the status card and the recorder say, for a check that failed. */
-async function describeRecorder(page: Page): Promise<string> {
-  const snapshot = await readSnapshot(page);
-  const seen = snapshot.success ? JSON.stringify(snapshot.data) : 'no snapshot';
-  return `the status card says ${(await overlayState(page)) ?? 'nothing'}; the recorder reads ${seen}`;
-}
-
-/** The meeting's address with the layout in its query. */
-function layoutUrl(target: FixtureTarget, layout: string): string {
-  const joiner = target.meetingPath.includes('?') ? '&' : '?';
-  return meetingUrl(target, `${target.meetingPath}${joiner}layout=${layout}`);
-}
 
 /** True while the status card shows a button labelled `name`. */
 const cardShows = (page: Page, name: string): Promise<boolean> =>
@@ -89,7 +66,7 @@ async function recordFromPreJoin(
     const admitted = await waitFor(
       'the recorder reading the admission',
       async () => {
-        const snapshot = await readSnapshot(page);
+        const snapshot = await readCallSnapshot(page);
         return snapshot.success && snapshot.data.admitted;
       },
       ADMITTED_WITHIN_MS,
