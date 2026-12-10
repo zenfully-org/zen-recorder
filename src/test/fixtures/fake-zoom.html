@@ -56,15 +56,27 @@
         button's label until let in (the client's bundle, not verified live). People can join
         (camera on or off) and leave, anyone can share a screen (the share container's player
         then carries the sharer's user id, as seen live), and "Share my screen" shares the
-        user's own.
+        user's own. Opened at <code>/ejl/&lt;code&gt;/sessions/&lt;session id&gt;</code> it is
+        a Zoom Events lobby, which shows the session's meeting in a frame
+        (<code>#websdk</code>) at <code>/e/sessionView/&lt;event id&gt;?sessionId=&lt;session
+        id&gt;</code>, where the user is a webinar's attendee: the toolbar has no participant
+        counter and the audio button no microphone icon, the header no topic, and the tab is
+        titled after the session from the start (a saved page, 2026-12-10). The fake still opens
+        the microphone there, since its remote voice is made from it.
       </p>
       <pre id="log"></pre>
     </div>
     <script>
       const MEETING_RE = /\/wc\/\d{9,11}(\/|$)/;
+      /** A Zoom Events session's frame: Zoom's Meeting SDK, the user a webinar's attendee. */
+      const ATTENDEE = /\/e\/sessionView\/[\w-]{8,64}\/?$/.test(location.pathname);
+      /** A Zoom Events lobby, which shows the session named last in its path in a frame. */
+      const LOBBY = /\/ejl\/[\w-]+\/sessions\/([\w-]{8,64})\/?$/.exec(location.pathname);
+      const IN_MEETING_PAGE = MEETING_RE.test(location.pathname) || ATTENDEE;
       /** The host opens the meeting at `/wc/<number>/start`, everyone else at `…/join`. */
       const HOST = /\/wc\/\d{9,11}\/start(\/|$)/.test(location.pathname);
-      const HOME = location.pathname.replace(/\/wc\/.*$/, '/wc/home');
+      /** Where leaving goes: the web client's home, and the SDK's `leaveUrl`, the session's frame. */
+      const HOME = ATTENDEE ? `${location.pathname}${location.search}` : location.pathname.replace(/\/wc\/.*$/, '/wc/home');
       /** The real client's timing after the click on the leave confirmation. */
       const LEAVE_TEARDOWN_MS = 170;
       const LEAVE_NAVIGATION_MS = 1300;
@@ -82,6 +94,8 @@
       };
       const root = document.getElementById('root');
       const state = { joined: false, sharing: false, muted: false, peers: [], micStream: null, audio: null, keepAlive: null, contexts: [], stage: null, share: null, inMeeting: 0, waiting: 0, colourBars: false, ownShare: null, painter: null };
+      /** The event the fake lobby's sessions belong to. */
+      const LOBBY_EVENT_ID = 'Zk3vQm8xTnWp2Lr7Yc1Hgg';
       const SELF_NAME = 'Fixture User';
       const REMOTE_NAME = 'Remote Person';
       /** Zoom's user ids, 1024 apart: a person keeps theirs when their camera goes off. */
@@ -90,7 +104,7 @@
         if (!userIds.has(name)) userIds.set(name, String(16778240 + 1024 * userIds.size));
         return userIds.get(name);
       };
-      let meetingTitle = 'Fixture call';
+      let meetingTitle = ATTENDEE ? 'Fixture webinar' : 'Fixture call';
 
       function el(tag, attrs = {}, ...children) {
         const element = document.createElement(tag);
@@ -300,7 +314,7 @@
 
       // ── UI states ───────────────────────────────────────────────────────────────────────────────
       function showPreview() {
-        document.title = 'Zoom meeting on web';
+        document.title = ATTENDEE ? meetingTitle : 'Zoom meeting on web';
         root.replaceChildren(
           el('div', { class: 'preview-root' },
             el('video-player', { id: 'preview-video-player', 'media-type': 'preview', 'node-id': 'canvas-preview' }),
@@ -314,23 +328,39 @@
         root.replaceChildren(el('p', {}, 'Zoom Workplace (home): no meeting here.'));
       }
 
-      /** The meeting UI as it renders while "Joining Meeting…": toolbar, counter at zero, no tiles. */
+      /** Zoom Events' lobby: the session's meeting is a frame of it, the SDK's page. */
+      function showLobby(sessionId) {
+        document.title = 'Lobby | Zoom Events';
+        root.replaceChildren(
+          el('iframe', {
+            id: 'websdk',
+            sandbox: 'allow-forms allow-scripts allow-same-origin allow-popups allow-downloads allow-popups-to-escape-sandbox',
+            allow: 'microphone; camera; fullscreen; cross-origin-isolated; screen-wake-lock',
+            src: `${location.pathname.replace(/\/ejl\/.*$/, '')}/e/sessionView/${LOBBY_EVENT_ID}?sessionId=${sessionId}`,
+            style: 'border: 0; width: 800px; height: 552px',
+          }));
+      }
+
+      /**
+       * The meeting UI as it renders while "Joining Meeting…": toolbar, counter at zero, no tiles.
+       * An attendee's has no counter, and no topic or microphone icon.
+       */
       function showMeeting() {
-        const audioButton = el('button', { type: 'button', class: 'footer-button-base__button join-audio-container__btn' }, icon('SvgAudioJoin'));
+        const audioButton = el('button', { type: 'button', class: 'footer-button-base__button join-audio-container__btn' }, ...(ATTENDEE ? [] : [icon('SvgAudioJoin')]));
         const counter = el('span', { class: 'footer-button__number-counter' }, el('span', {}, '0'));
         const stage = createContainer('', STAGE.width * STAGE_SCALE, STAGE.height * STAGE_SCALE, STAGE_MS, STAGE.width, STAGE.height);
         state.stage = stage;
         root.replaceChildren(
           el('div', { id: 'wc-loading' }, 'Joining Meeting…'),
           el('div', { id: 'meeting-app', class: 'meeting-app' },
-            el('div', { class: 'meeting-header' },
-              el('button', { id: 'meeting-info-indication' }, el('span', { class: 'meeting-info-icon__title' }, meetingTitle))),
+            ...(ATTENDEE ? [] : [el('div', { class: 'meeting-header' },
+              el('button', { id: 'meeting-info-indication' }, el('span', { class: 'meeting-info-icon__title' }, meetingTitle)))]),
             el('div', { id: 'sharing-layout' }),
             el('div', { class: 'main-layout', role: 'presentation' }, stage.container),
             el('footer', { id: 'wc-footer', class: 'footer main-footer' },
               audioButton,
-              el('div', { id: 'participant', 'data-feature-type': 'participant' },
-                el('button', { type: 'button', class: 'footer-button-base__button' }, icon('SvgParticipants'), counter)),
+              ...(ATTENDEE ? [] : [el('div', { id: 'participant', 'data-feature-type': 'participant' },
+                el('button', { type: 'button', class: 'footer-button-base__button' }, icon('SvgParticipants'), counter))]),
               el('div', { class: 'footer__leave-btn-container' },
                 el('button', { type: 'button', class: 'footer-button-base__button' }, icon('SvgLeave'))))));
       }
@@ -341,6 +371,7 @@
        * names it ("…,1 people are in waiting room"). The label is fixed English text, typo included.
        */
       function renderCounter() {
+        if (ATTENDEE) return;
         const shown = state.inMeeting + (HOST ? state.waiting : 0);
         document.querySelector('#participant .footer-button__number-counter span').textContent = String(shown);
         const label = HOST
@@ -350,6 +381,7 @@
       }
 
       function setAudioIcon(name) {
+        if (ATTENDEE) return;
         document.querySelector('button.join-audio-container__btn')?.replaceChildren(icon(name));
       }
 
@@ -565,7 +597,7 @@
       }
 
       async function start() {
-        if (state.joined || !MEETING_RE.test(location.pathname)) return;
+        if (state.joined || !IN_MEETING_PAGE) return;
         state.joined = true;
         // As on the real preview screen: microphone and connections are live before admission.
         state.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -717,7 +749,8 @@
         },
       };
 
-      if (MEETING_RE.test(location.pathname)) showPreview();
+      if (IN_MEETING_PAGE) showPreview();
+      else if (LOBBY) showLobby(LOBBY[1]);
       else showHome();
       log('fixture ready');
     </script>

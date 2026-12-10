@@ -46,6 +46,11 @@ export interface FixtureTarget {
    */
   callLayouts?: { name: string; known: boolean }[];
   /**
+   * A lobby that shows a session's meeting in a frame (Zoom Events), with the session's id and
+   * title the provider must read in that frame. Without it scenario 107 is skipped.
+   */
+  framedSession?: { lobbyPath: string; meetingId: string; title: string };
+  /**
    * The service holds a call where WebRTC is switched off (Zoom's web client, over WebSockets) and
    * the fake page models it. Scenario 79 then records a call in a browser without WebRTC.
    */
@@ -88,6 +93,12 @@ const TARGETS: FixtureTarget[] = [
     noMeetingPath: '/zoom/wc/home',
     tiles: { call: 2, sharing: 3 },
     hostMeetingPath: '/zoom/wc/1234567890/start',
+    // Zoom Events: the lobby at the attendee's link, the session's meeting in its `#websdk` frame.
+    framedSession: {
+      lobbyPath: '/zoom/ejl/AbC0dEf_gHi-jKl/sessions/Qa9-Ue4_Rt6yPo2iLk8JhA',
+      meetingId: 'Qa9-Ue4_Rt6yPo2iLk8JhA',
+      title: 'Fixture webinar',
+    },
     joinsWithoutWebRtc: true,
     names: { self: 'Fixture User', remote: 'Remote Person' },
     supports: { shareBy: true, self: false, count: true, selfShare: true, micStates: true },

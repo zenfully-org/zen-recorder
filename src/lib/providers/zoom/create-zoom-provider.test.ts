@@ -233,6 +233,47 @@ describe('createZoomProvider', () => {
   });
 });
 
+describe('createZoomProvider, in a Zoom Events session (the Meeting SDK in a frame of its lobby)', () => {
+  const SESSION = {
+    hostname: 'events.zoom.us',
+    pathname: '/e/sessionView/Zk3vQm8xTnWp2Lr7Yc1Hgg',
+    search: '?sessionId=Qa9-Ue4_Rt6yPo2iLk8JhA',
+    hash: '',
+  };
+
+  beforeEach(() => {
+    document.title = 'Product launch keynote';
+    document.body.replaceChildren();
+  });
+
+  it('names the meeting by its session and is in the call once a speaker is on the stage', () => {
+    const page = createFakeZoomPage(document);
+    page.showMeeting({ attendee: true });
+    page.addAvatarTile({ name: 'Speaker' });
+    expect(createZoomProvider().readMeeting({ location: SESSION, document })).toEqual({
+      meetingId: 'Qa9-Ue4_Rt6yPo2iLk8JhA',
+      title: 'Product launch keynote',
+      admitted: true,
+      remoteParticipants: null,
+    });
+  });
+
+  // An attendee cannot unmute: the audio button has no microphone to show.
+  it('tells no microphone state for an attendee', () => {
+    createFakeZoomPage(document).showMeeting({ attendee: true });
+    expect(createZoomProvider().readMicMuted?.(document)).toBeNull();
+  });
+
+  it('is not in the call before the meeting UI shows', () => {
+    expect(createZoomProvider().readMeeting({ location: SESSION, document })).toEqual({
+      meetingId: 'Qa9-Ue4_Rt6yPo2iLk8JhA',
+      title: 'Product launch keynote',
+      admitted: false,
+      remoteParticipants: null,
+    });
+  });
+});
+
 describe('createZoomProvider, at an address that names no meeting', () => {
   beforeEach(() => {
     document.title = '';

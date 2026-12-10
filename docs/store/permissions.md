@@ -53,7 +53,7 @@ the meantime, which a timer does not.
 | Site | Service | Why |
 | --- | --- | --- |
 | `https://meet.google.com/*` | Google Meet | the meeting pages of Google Meet |
-| `https://*.zoom.us/*` | Zoom | the web client ("Join from browser"); Zoom serves it from several subdomains, such as `app.zoom.us` and `us05web.zoom.us` |
+| `https://*.zoom.us/*` | Zoom | the web client ("Join from browser"); Zoom serves it from several subdomains, such as `app.zoom.us` and `us05web.zoom.us`, and Zoom Events sessions from `events.zoom.us` |
 | `https://teams.microsoft.com/*` | Microsoft Teams | Teams for work or school |
 | `https://teams.live.com/*` | Microsoft Teams | Teams for personal accounts |
 | `https://teams.cloud.microsoft/*` | Microsoft Teams | the newer address of Teams for work or school |
