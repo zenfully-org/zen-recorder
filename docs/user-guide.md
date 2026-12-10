@@ -316,7 +316,7 @@ system that is stuck, the video records on and the sound does not.
 ### A meeting at a new address
 
 Zen Recorder knows a meeting by its address: `meet.google.com/abc-defg-hij`, Zoom's
-`app.zoom.us/wc/<number>/…`. When a service starts opening meetings at an address Zen Recorder
+`app.zoom.us/wc/<number>/…`, the session a Zoom Events lobby shows. When a service starts opening meetings at an address Zen Recorder
 does not know yet, it cannot tell which meeting the call is, and records nothing there, not even on
 Record. It says so instead of looking ready:
 
@@ -364,7 +364,7 @@ you share it.
 | Service | Where it works | Notes |
 |---|---|---|
 | Google Meet | `meet.google.com` | The reference implementation; live-tested with two participants and a shared screen. |
-| Zoom | the web client (`app.zoom.us/wc/…`, "Join from browser"); not the desktop app | Join the meeting's audio ("Join Audio by Computer") or there is nothing to record. While the Zoom tab is in the background Zoom stops showing your own camera, so the recording shows initials for that time (audio is unaffected). The recording ends when you leave or when the host ends the meeting (then about 5 seconds later, or as soon as you click OK). Closing the tab ends it too. Live-tested with two participants, a screen share and the waiting room. |
+| Zoom | the web client (`app.zoom.us/wc/…`, "Join from browser"), and Zoom Events sessions in the browser (`events.zoom.us`); not the desktop app | Join the meeting's audio ("Join Audio by Computer") or there is nothing to record. While the Zoom tab is in the background Zoom stops showing your own camera, so the recording shows initials for that time (audio is unaffected). The recording ends when you leave or when the host ends the meeting (then about 5 seconds later, or as soon as you click OK). Closing the tab ends it too. Live-tested with two participants, a screen share and the waiting room. A Zoom Events session records like a meeting, named after the session, with the session's id as the meeting id and no link in the notes (the session's page opens no meeting by itself); a webinar's attendees see no participant count, so the notes give none. Zoom Events was modelled on a saved session page; the live test is pending. |
 | Microsoft Teams | `teams.microsoft.com`, `teams.live.com`, `teams.cloud.microsoft` | Signed-in calls have no meeting id in the address: `{code}` in the file name template is `teams-call` for them (the default template uses the title). Live-tested up to the lobby so far; the in-call test is pending. |
 
 > [!IMPORTANT]

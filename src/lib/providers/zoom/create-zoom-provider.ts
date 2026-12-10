@@ -8,11 +8,16 @@
  * muting is only visible on the audio button: the microphone track stays live and enabled. Who
  * is in the call comes from the stage's tiles by name, and who shares from the share's user id.
  * Verified live in Firefox on 2026-10-01.
+ *
+ * Zoom Events shows a session in a frame of its lobby, Zoom's Meeting SDK drawing the same call
+ * screen at `/e/sessionView/<event id>?sessionId=<session id>`: the session is the meeting. Its
+ * attendees see no participant counter, so a speaker on the stage tells admission there.
  */
 
 import type { MeetingPage, MeetingProvider } from '@/lib/providers/types';
 import { findZoomTiles } from '@/lib/providers/zoom/find-zoom-tiles';
 import { installZoomCapture } from '@/lib/providers/zoom/install-zoom-capture';
+import { parseZoomEventsSessionId } from '@/lib/providers/zoom/parse-zoom-events-session-id';
 import { parseZoomMeetingId } from '@/lib/providers/zoom/parse-zoom-meeting-id';
 import { readZoomDomHints } from '@/lib/providers/zoom/read-zoom-dom-hints';
 import { readZoomPresence } from '@/lib/providers/zoom/read-zoom-presence';
@@ -27,7 +32,9 @@ export function createZoomProvider(): MeetingProvider {
     // Leaving is a page navigation about a second after the user confirmed it, with the meeting
     // UI still showing. Saying "no meeting" from the moment the call is over ends the recording
     // in time to be saved normally instead of being recovered after the page is gone.
-    const meetingId = userLeft() ? null : parseZoomMeetingId(location.pathname);
+    const meetingId = userLeft()
+      ? null
+      : (parseZoomMeetingId(location.pathname) ?? parseZoomEventsSessionId(location));
     return { hints, meetingId, admitted: meetingId !== null && hints.admitted };
   };
   return {

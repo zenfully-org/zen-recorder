@@ -81,7 +81,7 @@ The data block's JSON Schema is [meeting-notes.schema.json](meeting-notes.schema
 | `schema_version` | string | `"2.0"` (`"1.1"` or `"1.0"` in files of those versions) | never |
 | `title` | string | The meeting's title at the start, the one in the file name | never empty: the meeting id instead |
 | `service` | string | `"Google Meet"`, `"Zoom"`, `"Microsoft Teams"` | never |
-| `meeting_id` | string | The service's meeting id (`abc-defg-hij`, a Zoom meeting number) | `"unknown"` |
+| `meeting_id` | string | The service's meeting id (`abc-defg-hij`, a Zoom meeting number, a Zoom Events session's id) | `"unknown"` |
 | `url` | string or `null` | The meeting's link, without query or fragment | `null` |
 | `date` | date (`YYYY-MM-DD`, not quoted) | The local date of the start | never |
 | `start`, `end` | string | ISO 8601 with the offset, to the second | `end: null` |

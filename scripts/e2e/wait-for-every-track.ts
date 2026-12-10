@@ -13,15 +13,14 @@
  * header and whose later ones hold only clusters of encoded audio, so a second chunk proves a
  * sample there too.
  */
-import type { Page } from 'puppeteer';
-import { storedRecording, waitFor } from './harness';
+import { type MeetingDocument, storedRecording, waitFor } from './harness';
 
 /** The first samples, then two chunks of 3 s each, with room for a slow machine. */
 const EVERY_TRACK_WAIT_MS = 30_000;
 
 /** Waits until the background has stored two chunks of recording `id`, read through `page`. */
 export async function waitForEveryTrack(
-  page: Page,
+  page: MeetingDocument,
   id: string,
   timeoutMs = EVERY_TRACK_WAIT_MS,
 ): Promise<void> {

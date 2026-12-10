@@ -150,7 +150,7 @@ The file ends with a `## Data` block that holds all of it as JSON;
 | Service | Works on | Good to know |
 |---|---|---|
 | Google Meet | `meet.google.com` | Live-tested with two participants and a shared screen. |
-| Zoom | the web client (`app.zoom.us/wc/…`, "Join from browser") | Not the desktop app. Join the meeting's audio ("Join Audio by Computer"). |
+| Zoom | the web client (`app.zoom.us/wc/…`, "Join from browser"), and Zoom Events sessions in the browser (`events.zoom.us`) | Not the desktop app. Join the meeting's audio ("Join Audio by Computer"). |
 | Microsoft Teams | `teams.microsoft.com`, `teams.live.com`, `teams.cloud.microsoft` | Live-tested up to the lobby so far; the in-call test is pending. |
 
 | Browser | Supported |
@@ -219,8 +219,8 @@ access** when the browser has not given it the meeting site.
 
 ### Does it work with the Zoom or Teams desktop apps?
 
-No. It records calls in the browser: Zoom's web client ("Join from browser"), Teams on the web and
-Google Meet.
+No. It records calls in the browser: Zoom's web client ("Join from browser") and Zoom Events
+sessions, Teams on the web and Google Meet.
 
 ## How it works
 

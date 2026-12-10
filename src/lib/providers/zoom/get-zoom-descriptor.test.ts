@@ -20,6 +20,11 @@ describe('getZoomDescriptor', () => {
     expect(meetingUrl('unknown')).toBeNull();
   });
 
+  // The session's frame opens no meeting by itself, and the attendee's link to the lobby is theirs.
+  it('links no Zoom Events session', () => {
+    expect(getZoomDescriptor().meetingUrl('Qa9-Ue4_Rt6yPo2iLk8JhA')).toBeNull();
+  });
+
   it('returns a fresh object each time', () => {
     expect(getZoomDescriptor()).not.toBe(getZoomDescriptor());
   });

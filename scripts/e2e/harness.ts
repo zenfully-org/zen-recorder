@@ -23,7 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ALL_FORMATS, FilePathSource, Input } from 'mediabunny';
-import puppeteer, { type Browser, type Page } from 'puppeteer';
+import puppeteer, { type Browser, type Frame, type Page } from 'puppeteer';
 import { z } from 'zod';
 import { holdBrowserLock } from '../browser-lock/hold-browser-lock';
 import { describeCardWait } from './describe-card-wait';
@@ -181,7 +181,13 @@ export function expectEqual(actual: unknown, expected: unknown, label: string): 
   }
 }
 
-export async function overlayState(page: Page): Promise<string | undefined> {
+/**
+ * A page, or a frame of one where the service shows its meeting in a frame (Zoom Events): the
+ * helpers that only evaluate in the meeting's document take either.
+ */
+export type MeetingDocument = Page | Frame;
+
+export async function overlayState(page: MeetingDocument): Promise<string | undefined> {
   return page.evaluate(() => window.__fixture?.overlayState()?.state);
 }
 
@@ -239,7 +245,7 @@ const FIXTURE_WAIT_MS = 10_000;
  * probe waits for the fixture, and asks the next document once more when a navigation took the
  * page away while it ran. A page that never gets the fixture fails with its address.
  */
-export async function probe(page: Page, name: string): Promise<unknown> {
+export async function probe(page: MeetingDocument, name: string): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
     await page
       .waitForFunction(() => typeof window.__fixture?.probe === 'function', {
@@ -281,7 +287,7 @@ export async function readBadge(page: Page): Promise<ToolbarBadge> {
 }
 
 /** The recording the page session is writing now (e2e builds expose the session). */
-export async function currentRecordingId(page: Page): Promise<string | null> {
+export async function currentRecordingId(page: MeetingDocument): Promise<string | null> {
   return page.evaluate(() => window.__zenRecorderPage?.snapshot().recordingId ?? null);
 }
 
@@ -449,13 +455,13 @@ export function briefStored(recording: StoredRecording | undefined) {
 }
 
 /** Every recording the background has stored, read through any of the extension's pages. */
-export async function storedRecordings(page: Page): Promise<StoredRecording[]> {
+export async function storedRecordings(page: MeetingDocument): Promise<StoredRecording[]> {
   return storedRecordingsSchema.parse(await probe(page, 'background:state')).recordings;
 }
 
 /** What the background has stored for recording `id`, read through any of the extension's pages. */
 export async function storedRecording(
-  page: Page,
+  page: MeetingDocument,
   id: string,
 ): Promise<StoredRecording | undefined> {
   return (await storedRecordings(page)).find((recording) => recording.id === id);

@@ -27,6 +27,12 @@ export interface FakeZoomMeetingOptions {
   stage?: Box;
   /** Canvas pixels per CSS pixel. */
   scale?: number;
+  /**
+   * A webinar's attendee (a Zoom Events session, read from a saved page on 2026-12-10): the
+   * toolbar has no Participants button and its audio button no microphone icon, and the header no
+   * topic.
+   */
+  attendee?: boolean;
 }
 
 export interface FakeZoomTileOptions {
@@ -262,15 +268,16 @@ export function createFakeZoomPage(doc: Document): FakeZoomPage {
       participant.append(el('button', 'footer-button-base__button'));
       const leave = el('div', 'footer__leave-btn-container');
       leave.append(el('button', 'footer-button-base__button'));
-      footer.append(audio, participant, leave);
+      footer.append(...(options.attendee ? [audio, leave] : [audio, participant, leave]));
       const layout = el('div', 'main-layout');
       layout.append(playerContainer('', stage));
-      app.append(title, footer, layout);
+      app.append(...(options.attendee ? [footer, layout] : [title, footer, layout]));
       doc.body.append(app);
       host = options.host ?? false;
       waiting = options.waiting ?? 0;
       panelOpen = false;
-      page.setAudio(options.audio ?? 'unmuted');
+      // An attendee's audio button shows no microphone.
+      if (!options.attendee) page.setAudio(options.audio ?? 'unmuted');
       page.setParticipants(options.participants === undefined ? 1 : options.participants);
     },
     setAudio(audio) {
