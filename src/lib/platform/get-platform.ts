@@ -56,6 +56,14 @@ export interface Platform {
    * Chromium's one buffer after the graph's time when the page handles the event.
    */
   processorTime: ProcessorTime;
+  /**
+   * What the finalize builds a recording's file from (`joinChunks`): the Blobs IndexedDB gives
+   * back, files on disk in Firefox, or each chunk's bytes. Chrome kills the extension's whole
+   * process ("Bad blob references in BlobRegistry::Register") for a Blob built over a stored Blob
+   * whose registration it has dropped (crbug.com/392376370), which a page going away right after
+   * its last chunk made happen: every later page got no content script until Chrome restarted.
+   */
+  storedChunks: 'blobs' | 'bytes';
 }
 
 /**
@@ -82,6 +90,7 @@ const PLATFORMS: Record<string, Platform> = {
     canvasColour: FIREFOX_CANVAS_COLOUR,
     contentScriptsAfterUpdate: 'browser',
     processorTime: 'input-end',
+    storedChunks: 'blobs',
   },
   chrome: {
     portMessages: 'json',
@@ -93,6 +102,7 @@ const PLATFORMS: Record<string, Platform> = {
     canvasColour: null,
     contentScriptsAfterUpdate: 'background',
     processorTime: 'buffer-after-dispatch',
+    storedChunks: 'bytes',
   },
 };
 

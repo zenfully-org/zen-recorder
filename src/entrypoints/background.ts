@@ -113,10 +113,21 @@ const createDownloadsSave = (objectUrls: ObjectUrls) =>
     }),
   );
 
+/** The browser's notification that a recording's file was saved; one it cannot show is left out. */
+const notifySaved = (info: { filename: string; recovered: boolean }) =>
+  void browser.notifications
+    .create({
+      type: 'basic',
+      iconUrl: browser.runtime.getURL('/icons/128.png'),
+      title: info.recovered ? 'Meeting recording recovered' : 'Meeting recording saved',
+      message: info.filename,
+    })
+    .catch(() => undefined);
+
 export default defineBackground({
   type: 'module',
   main() {
-    const { objectUrls, keepAlive, decode, watchOpenTabs } = createBackgroundPlatform(
+    const { objectUrls, keepAlive, decode, watchOpenTabs, copyChunks } = createBackgroundPlatform(
       getPlatform(import.meta.env.BROWSER),
     );
     const diagnostics = createDiagnosticsLog({
@@ -146,6 +157,7 @@ export default defineBackground({
 
     const finalize = finalizeRecording({
       store,
+      copyChunks,
       loadSettings,
       remux: remuxKeptAlive(keepAlive),
       save,
@@ -153,14 +165,7 @@ export default defineBackground({
         note('info', `saved ${info.filename} (${info.chunkCount} chunks, ${info.byteSize} bytes)`);
         manager.notifyRecording(info.recordingId, { type: 'saved', ...info });
         notes.write(info.recordingId);
-        void browser.notifications
-          .create({
-            type: 'basic',
-            iconUrl: browser.runtime.getURL('/icons/128.png'),
-            title: info.recovered ? 'Meeting recording recovered' : 'Meeting recording saved',
-            message: info.filename,
-          })
-          .catch(() => undefined);
+        notifySaved(info);
       },
       onFailed: (recordingId, message) => {
         note('error', `finalize ${recordingId} failed: ${message}`);
