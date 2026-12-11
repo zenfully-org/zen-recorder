@@ -14,6 +14,11 @@ export default defineContentScript({
   runAt: 'document_start',
   world: 'MAIN',
   main() {
-    runPageRecorder({ descriptor: getMeetDescriptor(), createProvider: createMeetProvider });
+    // Taken at document_start, before any script of the page could replace it.
+    const now = performance.now.bind(performance);
+    runPageRecorder({
+      descriptor: getMeetDescriptor(),
+      createProvider: () => createMeetProvider({ now }),
+    });
   },
 });

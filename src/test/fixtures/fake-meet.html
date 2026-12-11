@@ -44,11 +44,11 @@
     </p>
     <div id="stage"></div>
     <p id="controls" hidden>
-      <i class="google-symbols">mic</i>
-      <i class="google-symbols">videocam</i>
+      <button id="mic-button" type="button" data-is-muted="false"><i class="google-symbols">mic</i></button>
+      <button id="camera-button" type="button" data-is-muted="false"><i class="google-symbols">videocam</i></button>
       <i class="google-symbols">closed_caption_off</i>
       <i class="google-symbols">chat</i>
-      <i class="google-symbols">people</i><span id="people" data-avatar-count="1">1</span>
+      <i class="google-symbols">people</i><span id="people"></span>
       <i class="google-symbols">call_end</i>
     </p>
     <pre id="log"></pre>
@@ -67,7 +67,7 @@
         console.log('[fixture]', ...args);
       };
       const peerFrame = document.getElementById('peer');
-      const state = { pc: null, micStream: null, remoteTracks: 0, connectionState: 'new', sharing: false };
+      const state = { pc: null, micStream: null, sentMic: null, muted: false, remoteTracks: 0, connectionState: 'new', sharing: false };
       const stage = document.getElementById('stage');
       /**
        * `emptySlots`: the next join's remote slots connect, but nothing is sent on them yet and
@@ -81,11 +81,30 @@
       /** The remote camera, shown once someone is in the call to show it. */
       let remoteVideo = null;
 
+      /**
+       * Meet draws its people badge after the call screen: none at first, then 0, then the count,
+       * 0.9 s and 1.7 s after the call screen (seen live, 2026-12-11). Until then it counts nobody.
+       */
+      let badgeDrawn = false;
+      function drawBadge(text) {
+        const badge = document.getElementById('people');
+        if (text === null) delete badge.dataset.avatarCount;
+        else badge.dataset.avatarCount = text;
+        badge.textContent = text ?? '';
+      }
+      function drawBadgeLate() {
+        badgeDrawn = false;
+        setTimeout(() => state.pc && drawBadge('0'), 900);
+        setTimeout(() => {
+          if (!state.pc) return;
+          badgeDrawn = true;
+          drawBadge(String(1 + others));
+        }, 1700);
+      }
+
       function setOthers(count) {
         others = count;
-        const badge = document.getElementById('people');
-        badge.dataset.avatarCount = String(1 + others);
-        badge.textContent = String(1 + others);
+        if (badgeDrawn) drawBadge(String(1 + others));
         if (others > 0 && remoteVideo) {
           addTile({ participant: 'spaces/x/devices/2', media: 'm-remote', name: 'Remote Person', stream: new MediaStream([remoteVideo]) });
           remoteVideo = null;
@@ -275,7 +294,18 @@
         log('mic acquired:', mic.label || '(no label)');
         const pc = new RTCPeerConnection();
         state.pc = pc;
-        pc.addTrack(mic, state.micStream);
+        // Meet in Chrome sends a processed copy of the microphone (a MediaStreamTrackGenerator fed
+        // by a MediaStreamTrackProcessor) and mutes that copy, never the getUserMedia track (seen
+        // live, 2026-12-11). Firefox has no MediaStreamTrackGenerator: Meet mutes the track there.
+        if (typeof MediaStreamTrackGenerator === 'function') {
+          const processor = new MediaStreamTrackProcessor({ track: mic });
+          const generator = new MediaStreamTrackGenerator({ kind: 'audio' });
+          processor.readable.pipeTo(generator.writable).catch(() => {});
+          state.sentMic = generator;
+          pc.addTrack(generator, new MediaStream([generator]));
+        } else {
+          pc.addTrack(mic, state.micStream);
+        }
         pc.addTransceiver('audio', { direction: 'recvonly' });
         pc.addTransceiver('video', { direction: 'recvonly' });
         addTile({ participant: 'spaces/x/devices/1', media: 'm-self', name: 'You', stream: cameraOn ? canvasStream('me', '#1a73e8') : null, self: true });
@@ -303,6 +333,7 @@
         await pc.setLocalDescription(offer);
         postToPeer({ type: 'offer', sdp: offer.sdp, emptySlots: slotsEmpty });
         document.getElementById('controls').hidden = false;
+        drawBadgeLate();
         log('offer sent');
       }
 
@@ -314,6 +345,8 @@
         state.pc = null;
         remoteVideo = null;
         setOthers(0);
+        badgeDrawn = false;
+        drawBadge(null);
         document.getElementById('controls').hidden = true;
         stage.replaceChildren();
         state.sharing = false;
@@ -362,7 +395,12 @@
       }
 
       function setMuted(muted) {
-        for (const t of state.micStream?.getAudioTracks() ?? []) t.enabled = !muted;
+        state.muted = muted;
+        if (state.sentMic) state.sentMic.enabled = !muted;
+        else for (const t of state.micStream?.getAudioTracks() ?? []) t.enabled = !muted;
+        const micButton = document.getElementById('mic-button');
+        micButton.dataset.isMuted = String(muted);
+        micButton.querySelector('i').textContent = muted ? 'mic_off' : 'mic';
         document.getElementById('mute').textContent = muted ? 'Unmute mic' : 'Mute mic';
         log(muted ? 'muted' : 'unmuted');
       }
@@ -382,10 +420,7 @@
 
       document.getElementById('start').addEventListener('click', () => start().catch((e) => log('start failed', e.message)));
       document.getElementById('hangup').addEventListener('click', hangup);
-      document.getElementById('mute').addEventListener('click', () => {
-        const muted = state.micStream?.getAudioTracks()[0]?.enabled === true;
-        setMuted(muted);
-      });
+      document.getElementById('mute').addEventListener('click', () => setMuted(!state.muted));
       document.getElementById('share').addEventListener('click', toggleShare);
       document.getElementById('share-screen').addEventListener('click', () => shareScreen().catch((e) => log('own share failed:', e.name)));
       document.getElementById('leave').addEventListener('click', () => {

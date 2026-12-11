@@ -63,15 +63,20 @@ export interface SessionOptions {
   createSink?: () => MixerSink;
 }
 
-/** Meet's in-call UI (leave/captions/chat symbols) is what tells the recorder the user is admitted. */
-function admitToMeet(): void {
+/**
+ * Meet's in-call UI (leave/captions/chat symbols) is what tells the recorder the user is admitted,
+ * and its people badge how many are in the call, the user included.
+ */
+function admitToMeet(people: number): void {
   const icon = document.createElement('i');
   icon.className = 'google-symbols';
   icon.textContent = 'call_end';
   const tile = document.createElement('div');
   tile.dataset['participantId'] = 'spaces/x/devices/1';
   tile.dataset['tileMediaId'] = 'm1';
-  document.body.append(icon, tile);
+  const badge = document.createElement('span');
+  badge.setAttribute('data-avatar-count', String(people));
+  document.body.append(icon, tile, badge);
 }
 
 /** The meeting page's window: WebRTC, MediaRecorder, audio contexts and a microphone, all fake. */
@@ -224,7 +229,9 @@ function videoDeps(options: SessionOptions) {
 /** A page session on a fake meeting page, started by the test, and the helpers to drive it. */
 export function setupPageSession(options: SessionOptions = {}) {
   document.body.replaceChildren();
-  if (!options.lobby) admitToMeet();
+  /** The people in the call, the user included: one more for each remote participant. */
+  let people = 1;
+  if (!options.lobby) admitToMeet(people);
   const page = fakeSessionWindow(options);
   const { win, fakeWin, pcs, recorder, AudioCtor, micTrack, micQueue } = page;
   const listened = listenAsBridge(win);
@@ -236,7 +243,7 @@ export function setupPageSession(options: SessionOptions = {}) {
   const deps: PageSessionDeps = {
     win,
     messenger: createPageMessenger(win),
-    provider: options.provider ?? createMeetProvider(),
+    provider: options.provider ?? createMeetProvider({ now: () => performance.now() }),
     readLocation: () => ({
       hostname: 'meet.google.com',
       pathname: fakeWin.location.pathname,
@@ -277,8 +284,13 @@ export function setupPageSession(options: SessionOptions = {}) {
     await flush();
     return pc;
   };
+  /** A remote participant joins and sends audio. */
   const remote = (pc: FakeRtcPeerConnection, id = 'remote-1') => {
     const track = createFakeMediaStreamTrack({ id });
+    people += 1;
+    document
+      .querySelector('[data-avatar-count]')
+      ?.setAttribute('data-avatar-count', String(people));
     pc.emitTrack(track);
     return track;
   };
@@ -337,7 +349,7 @@ export function setupPageSession(options: SessionOptions = {}) {
     fromBridge,
     videoRecorders: video.videoRecorders,
     tileFinders: video.tileFinders,
-    admit: admitToMeet,
+    admit: () => admitToMeet(people),
   };
 }
 
