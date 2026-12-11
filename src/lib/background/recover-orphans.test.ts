@@ -43,7 +43,7 @@ describe('recoverOrphans', () => {
       async () => undefined,
     );
     const warnings: unknown[][] = [];
-    const recovered = await recoverOrphans({
+    const { recovered } = await recoverOrphans({
       store,
       claimedIds: () => ['r7'],
       finalize,
@@ -92,7 +92,7 @@ describe('recoverOrphans', () => {
     await store.putRecording(meta('r2', 'recording', { startedAt: 100, lastChunkAt: 100 }));
     await store.putRecording(meta('r3', 'recording', { startedAt: 990 }));
     const finalize = vi.fn(async () => undefined);
-    const recovered = await recoverOrphans({
+    const { recovered, comeBackAt } = await recoverOrphans({
       store,
       claimedIds: () => [],
       finalize,
@@ -102,6 +102,24 @@ describe('recoverOrphans', () => {
     });
     expect(recovered).toEqual(['r2']);
     expect(finalize).toHaveBeenCalledTimes(1);
+    // The pass comes back once the earliest one it left counts as abandoned: r1, quiet since 950.
+    expect(comeBackAt).toBe(1450);
+  });
+
+  it('names no time to come back when it left only recordings a tab claims', async () => {
+    store = openChunkStore(`recover-${++counter}`);
+    await store.putRecording(meta('r1', 'recording', { startedAt: 100, lastChunkAt: 950 }));
+    await store.putRecording(meta('r2', 'saved'));
+    const { recovered, comeBackAt } = await recoverOrphans({
+      store,
+      claimedIds: () => ['r1'],
+      finalize: async () => undefined,
+      now: () => 1000,
+      staleMs: 500,
+      warn: () => undefined,
+    });
+    expect(recovered).toEqual([]);
+    expect(comeBackAt).toBeUndefined();
   });
 
   it.each([
@@ -126,7 +144,7 @@ describe('recoverOrphans', () => {
         finalize.mockRejectedValueOnce(failure);
       }
       const warnings: unknown[][] = [];
-      const recovered = await recoverOrphans({
+      const { recovered } = await recoverOrphans({
         store,
         claimedIds: () => [],
         finalize,
@@ -148,13 +166,14 @@ describe('recoverOrphans', () => {
     vi.spyOn(store, 'listRecordings').mockRejectedValueOnce(failure);
     const finalize = vi.fn(async () => undefined);
     const warnings: unknown[][] = [];
-    const recovered = await recoverOrphans({
+    const { recovered, comeBackAt } = await recoverOrphans({
       store,
       claimedIds: () => [],
       finalize,
       warn: (...args) => warnings.push(args),
     });
     expect(recovered).toEqual([]);
+    expect(comeBackAt).toBeUndefined();
     expect(finalize).not.toHaveBeenCalled();
     expect(warnings).toEqual([['could not list the recordings to recover:', failure]]);
   });

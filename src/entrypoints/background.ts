@@ -17,6 +17,7 @@ import { finalizeRecording } from '@/lib/background/finalize-recording';
 import { ABANDONED_AFTER_MS } from '@/lib/background/is-abandoned-recording';
 import { recoverOrphans } from '@/lib/background/recover-orphans';
 import { registerBackgroundHandlers } from '@/lib/background/register-background-handlers';
+import { scheduleRecoveryPass } from '@/lib/background/schedule-recovery-pass';
 import { toggleActiveTab } from '@/lib/background/toggle-active-tab';
 import { updateBadge } from '@/lib/background/update-badge';
 import { watchClosedTabs } from '@/lib/background/watch-closed-tabs';
@@ -50,7 +51,7 @@ const timings =
   import.meta.env.WXT_E2E === '1'
     ? TEST_BUILD_TIMINGS
     : { recoveryDelayMs: RECOVERY_DELAY_MS, abandonedAfterMs: ABANDONED_AFTER_MS };
-/** The recovery pass, once per background start. */
+/** The recovery pass, a while after a background start (`scheduleRecoveryPass`). */
 const recoveryAlarm = { delayInMinutes: timings.recoveryDelayMs / 60_000 };
 /** Warn when less than this is free before a video recording (≈2.5 h at 2.5 Mbps). */
 const VIDEO_HEADROOM_BYTES = 3 * 1024 ** 3;
@@ -70,12 +71,31 @@ const scratch = { opfsAvailable, openScratch };
  * meeting events no recording was stored for. None rejects: each logs what it could not do and
  * goes on. Only the recordings are judged by `timings`: stray chunks wait a day.
  */
-const runRecoveryPass = (
+const runRecoveryPass = async (
   deps: Parameters<typeof recoverOrphans>[0] & Parameters<typeof deleteStrayEvents>[0],
-): Promise<unknown> =>
-  recoverOrphans({ ...deps, staleMs: timings.abandonedAfterMs })
-    .then(() => deleteStrayChunks(deps))
-    .then(() => deleteStrayEvents(deps));
+): Promise<number | undefined> => {
+  const { comeBackAt } = await recoverOrphans({ ...deps, staleMs: timings.abandonedAfterMs });
+  await deleteStrayChunks(deps);
+  await deleteStrayEvents(deps);
+  return comeBackAt;
+};
+
+/**
+ * After a pass: it comes back once a recording it left, because a page might still feed it, counts
+ * as abandoned. A browser started again seconds after it was killed holds such a recording, and
+ * no later start may come for it.
+ */
+const comeBack = async (comeBackAt: number | undefined): Promise<void> => {
+  if (comeBackAt !== undefined) await browser.alarms.create(RECOVERY_ALARM, { when: comeBackAt });
+};
+
+/** Sets the recovery alarm at a start, and keeps one already set. */
+const planRecoveryPass = (warn: (message: string, detail?: unknown) => void) =>
+  scheduleRecoveryPass({
+    alarmSet: async () => (await browser.alarms.get(RECOVERY_ALARM)) !== undefined,
+    schedule: () => browser.alarms.create(RECOVERY_ALARM, recoveryAlarm),
+    warn,
+  });
 
 /**
  * The finalize step's remux, loaded when a recording is finalized (`loadRemux`). A long remux
@@ -219,12 +239,16 @@ export default defineBackground({
     browser.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name !== RECOVERY_ALARM) return;
       const claimedIds = () => manager.claimedRecordingIds();
-      void runRecoveryPass({ store, events, claimedIds, finalize, warn })
+      void runRecoveryPass({ store, events, claimedIds, finalize, warn }).then((comeBackAt) =>
         // Notes a stopped background left due, after the recordings this pass saved.
-        .then(() => notes.writeDue())
-        .catch((error: unknown) => warn('could not look for meeting notes still due:', error));
+        notes
+          .writeDue()
+          .catch((error: unknown) => warn('could not look for meeting notes still due:', error))
+          .then(() => comeBack(comeBackAt))
+          .catch((error: unknown) => warn('could not plan the next recovery pass:', error)),
+      );
     });
-    void browser.alarms.create(RECOVERY_ALARM, recoveryAlarm);
+    void planRecoveryPass(warn);
 
     const fileManager = testBuild?.fileManager ?? browser.downloads;
     registerBackgroundHandlers({
