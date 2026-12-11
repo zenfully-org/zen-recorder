@@ -26,6 +26,8 @@ export interface ChromeLaunchOptions {
   e2eDir: string;
   /** Chrome's "Ask where to save each file before downloading" (off by default). */
   askWhereToSave?: boolean;
+  /** Headless or not, whatever `E2E_HEADLESS` says. */
+  headless?: boolean;
 }
 
 /** A 1 kHz sine, 10 s long, which Chrome loops: the tone Firefox's fake microphone plays. */
@@ -69,7 +71,7 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
   const browser = await puppeteer.launch({
     browser: 'chrome',
     executablePath: await chromeExecutable(),
-    headless: process.env['E2E_HEADLESS'] !== '0',
+    headless: options.headless ?? process.env['E2E_HEADLESS'] !== '0',
     pipe: true,
     enableExtensions: true,
     userDataDir: profileDir,

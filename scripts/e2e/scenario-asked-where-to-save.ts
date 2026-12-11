@@ -10,7 +10,9 @@
  *     save fails there: the recording is stored as failed with words that say the Save dialog was
  *     closed, no file is saved, and the popup's row says so and offers Retry save.
  *
- * It runs a browser of its own, set to ask.
+ * It runs a browser of its own, set to ask, and headless: a headed Chrome on a bare virtual
+ * display has no desktop to show the dialog on, and the download waits for an answer that never
+ * comes.
  */
 import path from 'node:path';
 import type { Browser } from 'puppeteer';
@@ -115,7 +117,9 @@ export async function scenarioAskedWhereToSave({ target }: ScenarioContext): Pro
   console.log(
     `▶ ${target.id} scenario 109: the browser asks where to save each file → Firefox saves without asking; Chrome's closed dialog fails the save, in words, with Retry save`,
   );
-  const browser = await launch({ askWhereToSave: true });
+  // Headless, whatever the run says: a headless Chrome closes the dialog at once, while a headed
+  // one on the run's virtual display (Zoom's jobs on CI) shows none, and the download waits.
+  const browser = await launch({ askWhereToSave: true, headless: true });
   try {
     await browser.installExtension(EXTENSION_DIR);
     await waitForExtensionReady(browser, meetingUrl(target));

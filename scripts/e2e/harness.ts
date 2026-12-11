@@ -948,8 +948,10 @@ export async function launch(
   options: {
     profileDir?: string;
     prefs?: Record<string, boolean | number | string>;
-    /** The browser's setting to ask where to save each file, on (Firefox: `prefs` can say it). */
+    /** The browser's setting to ask where to save each file, on. */
     askWhereToSave?: boolean;
+    /** Headless or not, whatever `E2E_HEADLESS` says. */
+    headless?: boolean;
   } = {},
 ): Promise<Browser> {
   await holdBrowserLock();
@@ -959,6 +961,7 @@ export async function launch(
       downloadDir: DOWNLOAD_DIR,
       e2eDir: E2E_DIR,
       askWhereToSave: options.askWhereToSave ?? false,
+      ...(options.headless === undefined ? {} : { headless: options.headless }),
     });
   }
   // WebDriver BiDi may then reach the browser window (`evaluateInChrome`), as no page can. Firefox
@@ -969,7 +972,7 @@ export async function launch(
   return puppeteer.launch({
     browser: 'firefox',
     executablePath: FIREFOX,
-    headless: process.env['E2E_HEADLESS'] !== '0',
+    headless: options.headless ?? process.env['E2E_HEADLESS'] !== '0',
     enableExtensions: true,
     ...(options.profileDir ? { userDataDir: options.profileDir } : {}),
     extraPrefsFirefox: {
