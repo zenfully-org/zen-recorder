@@ -6,8 +6,8 @@
 # "(recovered)", and its chunks deleted once the file is saved. Its report and its measures are the
 # artifacts soak-<service> and ci-report-soak-<service>.
 #
-# Too long for a pull request: it runs weekly and on demand, never on a pull request or in the
-# merge queue. It changes nothing: read-only.
+# Too long for a pull request: it runs weekly in Firefox and on demand in Firefox or Chrome, never
+# on a pull request or in the merge queue. It changes nothing: read-only.
 name: Soak
 
 on:
@@ -25,6 +25,11 @@ on:
         type: choice
         options: [all, meet, zoom, teams]
         default: all
+      browser:
+        description: The browser (Chrome is Chrome for Testing, the one `pnpm setup:chrome` installs)
+        type: choice
+        options: [firefox, chrome]
+        default: firefox
 
 permissions:
   contents: read
@@ -41,7 +46,7 @@ defaults:
 
 jobs:
   soak:
-    name: Soak (${{ matrix.provider }})
+    name: Soak (${{ inputs.browser == 'chrome' && 'chrome, ' || '' }}${{ matrix.provider }})
     runs-on: ubuntu-24.04
     # A 240-minute recording, its remux and the setup stay under GitHub's 6-hour limit.
     timeout-minutes: 300
@@ -56,6 +61,8 @@ jobs:
       # audio script's fallback, /run/user/<uid>, does not exist there.
       XDG_RUNTIME_DIR: /tmp/xdg-runtime
       SOAK_MINUTES: ${{ inputs.minutes || '120' }}
+      # The scheduled run has no inputs: Firefox.
+      BROWSER: ${{ inputs.browser || 'firefox' }}
     # Each step has an id: the report names the steps by it.
     steps:
       # Actions are pinned to commits (tag in the comment), so a moved tag cannot change what runs.
@@ -115,12 +122,14 @@ jobs:
       # The latest Firefox release, the one `pnpm setup:firefox` downloads, keys the cached copy.
       - name: Firefox's latest version
         id: firefox_version
+        if: env.BROWSER == 'firefox'
         run: |
           version="$(pnpm --silent setup:firefox --latest-version)"
           echo "version=$version" >>"$GITHUB_OUTPUT"
 
       - name: Restore Firefox from the cache
         id: firefox_cache
+        if: env.BROWSER == 'firefox'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .tools/firefox
@@ -129,9 +138,33 @@ jobs:
       # Downloads it when the cache had no copy; otherwise prints the cached copy's version.
       - name: Firefox (pnpm setup:firefox)
         id: firefox
+        if: env.BROWSER == 'firefox'
         run: pnpm setup:firefox
 
-      # Firefox runs its audio graph only when it can open an audio output, and the runner has
+      # The Chrome for Testing this Puppeteer pins, so the lockfile keys the cached copy (as in
+      # ci.yml's Chrome jobs).
+      - name: Restore Chrome for Testing from the cache
+        id: chrome_cache
+        if: env.BROWSER == 'chrome'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/puppeteer
+          key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      # Downloads it when the cache had no copy; otherwise says it is there.
+      - name: Chrome for Testing (pnpm setup:chrome)
+        id: chrome
+        if: env.BROWSER == 'chrome'
+        run: pnpm setup:chrome
+
+      # Chrome's sandbox makes a user namespace, which Ubuntu 24.04's AppArmor refuses unprivileged
+      # processes; the runner allows it again, as ci.yml's Chrome jobs do.
+      - name: Let Chrome's sandbox make its user namespace
+        id: chrome_sandbox
+        if: env.BROWSER == 'chrome'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # The browser runs its audio graph only when it can open an audio output, and the runner has
       # none: a private PulseAudio server with a silent output, which the run finds by itself.
       - name: Audio output (scripts/test-audio.sh)
         id: audio
@@ -141,14 +174,14 @@ jobs:
 
       # Builds the test flavour of the extension, then records on the service's page. As in ci.yml,
       # Zoom's run shows the browser on a virtual display, where its fake page paints with WebGL.
-      - name: A ${{ env.SOAK_MINUTES }}-minute recording on the fake ${{ matrix.provider }} page (pnpm soak)
+      - name: A ${{ env.SOAK_MINUTES }}-minute recording on the fake ${{ matrix.provider }} page in ${{ env.BROWSER }} (pnpm soak)
         id: soak
         run: |
           display=()
           if [ "${{ matrix.provider }}" = zoom ]; then
             display=(xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" env E2E_HEADLESS=0)
           fi
-          "${display[@]}" env E2E_PROVIDERS=${{ matrix.provider }} pnpm soak
+          "${display[@]}" env E2E_BROWSER="$BROWSER" E2E_PROVIDERS=${{ matrix.provider }} pnpm soak
 
       # What it measured, and the extension's Diagnostics log when it failed; never the recording
       # itself, about 1 GB.

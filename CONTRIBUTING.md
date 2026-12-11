@@ -470,11 +470,13 @@ pnpm soak
 ```
 
 It records one long take with video on each service's fake page (e2e scenario 92), 10 minutes by
-default. Set `SOAK_MINUTES=30` for a longer one, and `E2E_PROVIDERS` to narrow the services.
+default. Set `SOAK_MINUTES=30` for a longer one, `E2E_PROVIDERS` to narrow the services, and
+`E2E_BROWSER=chrome` to record in Chrome (on Linux: it reads Chrome's memory from `/proc`).
 
-Every minute it reads the memory of the meeting page's process and of the extension's, the
-recorder's frame statistics, the chunks the page holds and the storage the extension uses. At the
-end it checks the saved file:
+Every minute it reads the memory of the meeting page's process and of the extension's (in Chrome,
+which names no page's process, the largest renderer that runs no extension), the recorder's frame
+statistics, the chunks the page holds and the storage the extension uses. At the end it checks the
+saved file:
 - as long as the recording, and not "(recovered)";
 - audio and video ending within 1.25 s of each other (a picture that stops changing is drawn once a
   second, so the video may end up to a second early without any drift);
@@ -486,9 +488,10 @@ end it checks the saved file:
 It writes what it measured to `.e2e/soak-<service>.json`. `pnpm test:e2e` never runs it.
 
 The **Soak** workflow (`.github/workflows/soak.yml`) records 120 minutes on each service every
-Saturday, a file of about 1 GB. It also runs by hand from the Actions tab (Run workflow: the
-minutes, and one service or all), but never on a pull request or in the merge queue. Zoom's soak
-shows the browser on a virtual display, as CI's end-to-end jobs do, so its page paints with WebGL.
+Saturday in Firefox, a file of about 1 GB. It also runs by hand from the Actions tab (Run workflow:
+the minutes, one service or all, and Firefox or Chrome), but never on a pull request or in the merge
+queue. Zoom's soak shows the browser on a virtual display, as CI's end-to-end jobs do, so its page
+paints with WebGL.
 
 ### The fake meeting pages
 
