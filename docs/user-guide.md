@@ -19,8 +19,8 @@ notes hold, and what happens when something goes wrong.
 ## Install and update
 
 Zen Recorder runs in Firefox 140 or later and in the browsers built on it (Zen, LibreWolf,
-Floorp, Waterfox and others), on the desktop. Chrome, Edge and other Chromium-based browsers are
-not supported, and neither is Firefox for Android.
+Floorp, Waterfox and others), and in Google Chrome 147 or later, on the desktop. Edge, Brave and
+the other Chromium-based browsers are not supported, and neither is Firefox for Android.
 
 ### From Firefox Add-ons
 
@@ -62,9 +62,27 @@ unsigned copy before you set the pref back, or the browser turns the unsigned co
 
 To build the extension from source instead, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+### In Google Chrome
+
+Zen Recorder is not in the Chrome Web Store. Each release on GitHub carries a Chrome build,
+`zen-recorder-<version>-chrome.zip`, which Chrome loads from a folder. Nothing signs it, so it
+installs as soon as the release is out, pre-release or not.
+
+1. Download `zen-recorder-<version>-chrome.zip` from the
+   [latest release](https://github.com/zenfully-org/zen-recorder/releases/latest) and unzip it into
+   a folder you keep. Chrome loads the extension from that folder every time it starts, so do not
+   delete it.
+2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and
+   choose the folder.
+3. Pin Zen Recorder from the puzzle-piece menu if you want its toolbar button in view.
+
+Updates are not automatic in Chrome. For a new version, unzip its file over the same folder, then
+click the reload icon on Zen Recorder's card in `chrome://extensions`. Your settings and the list
+of recent recordings stay. The Chrome build is attached to the releases after 0.5.7.
+
 ### Updates
 
-Updates are automatic. The browser checks for a new version once a day and installs it, from
+In Firefox and the browsers built on it, updates are automatic. The browser checks for a new version once a day and installs it, from
 Firefox Add-ons, whichever way you installed it. Your settings and the list of recent recordings
 are kept.
 

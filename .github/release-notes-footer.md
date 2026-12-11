@@ -1,6 +1,6 @@
 ---
 
-### Install
+### Install in Firefox and Zen
 
 Open [Zen Recorder on Firefox Add-ons](https://addons.mozilla.org/firefox/addon/zen-recorder/) and click **Add to Firefox**. It works in
 Firefox 140 or later and in the browsers built on it (Zen, LibreWolf, Floorp, Waterfox and
@@ -16,6 +16,21 @@ File…**.
 **Updates are automatic**, from addons.mozilla.org, however you installed it. After an update the
 popup may show **Grant access** for a service that is new in that version: Firefox asks for each
 site's permission separately.
+
+### Install in Google Chrome
+
+Zen Recorder runs in Google Chrome 147 or later, on the desktop. It is not in the Chrome Web Store:
+Chrome loads it from a folder.
+
+1. Download `zen-recorder-<version>-chrome.zip` below and unzip it into a folder you keep. Chrome
+   loads the extension from that folder every time it starts, so do not delete it.
+2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and
+   choose the folder.
+3. Pin Zen Recorder from the puzzle-piece menu if you want its toolbar button in view.
+
+**Updates are not automatic in Chrome.** For a new version, unzip its file over the same folder,
+then click the reload icon on Zen Recorder's card in `chrome://extensions`. Your settings and the
+list of recent recordings stay.
 
 The `-sources.zip` asset holds the source code this version was built from.
 

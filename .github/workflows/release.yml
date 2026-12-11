@@ -2,8 +2,9 @@
 # and runs this one on the tag in the release mode; pushing the tag v<version> by hand does the
 # same. Either way it runs the gate, builds the XPI and runs the whole CI on the tag. Once both
 # passed, it publishes the GitHub Release as an unsigned pre-release: the unsigned XPI
-# (zen-recorder-<version>-unsigned.xpi), the sources zip, and the notes opening with a notice that
-# the file is not signed yet. GitHub's releases/latest skips pre-releases, so it keeps naming the
+# (zen-recorder-<version>-unsigned.xpi), the Chrome build (zen-recorder-<version>-chrome.zip, which
+# Chrome loads unpacked and nothing signs), the sources zip, and the notes opening with a notice
+# that the XPI is not signed yet. GitHub's releases/latest skips pre-releases, so it keeps naming the
 # newest signed release. Once the maintainer approves the `release` environment,
 # addons.mozilla.org (AMO) signs the XPI; the signed XPI is attached, the pre-release becomes the
 # release (the unsigned file deleted, the notes without the notice, marked latest), and the update
@@ -23,7 +24,7 @@
 # Run by hand (Actions → Release → Run workflow):
 # - release, on the tag: the whole release, as for a pushed tag. "Start a release" runs it so.
 # - dry-run, on any branch or tag: the gate, the build of each channel, the unsigned XPI, the
-#   sources zip, the notes of the release and of its pre-release, and a preview of updates.json,
+#   Chrome zip, the sources zip, the notes of the release and of its pre-release, and a preview of updates.json,
 #   uploaded as the run's artifacts. Nothing is published or signed. Pull requests that change the
 #   release run it too.
 # - publish, on the tag: finishes a release whose signing timed out, which stays a pre-release
@@ -183,6 +184,18 @@ jobs:
           jq '{version, browser_specific_settings}' .output/firefox-mv3/manifest.json
           cat "$RUNNER_TEMP/release/updates-preview.json"
 
+      # The Chrome build goes with every release as a zip that Chrome loads unpacked; it is never sent
+      # to the Chrome Web Store, and nothing signs it. Its manifest's key keeps the extension id the
+      # same from one release to the next, so an update unzipped over the same folder keeps the
+      # settings and the recordings' list.
+      - name: Build and zip the Chrome extension (pnpm zip:chrome)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pnpm zip:chrome
+          cp ".output/zen-recorder-$VERSION-chrome.zip" "$RUNNER_TEMP/release/"
+          jq '{version, minimum_chrome_version, key: (.key != null)}' .output/chrome-mv3/manifest.json
+
       # The release's notes, and the pre-release's: the same, opening with the notice of
       # .github/pre-release-notice.md and the unsigned XPI's SHA-256.
       - name: Release notes (the version's CHANGELOG.md section, the install steps, the notice)
@@ -261,6 +274,7 @@ jobs:
       - name: Publish the pre-release with the unsigned XPI
         run: |
           xpi="release/zen-recorder-$VERSION-unsigned.xpi"
+          chrome="release/zen-recorder-$VERSION-chrome.zip"
           sources="release/zen-recorder-$VERSION-sources.zip"
           title="Zen Recorder $VERSION (unsigned pre-release)"
           if state="$(gh release view "$TAG" --json isDraft,isPrerelease \
@@ -269,12 +283,12 @@ jobs:
               echo "::error::The release $TAG is published already, signed. To publish its update manifest again, run this workflow on the tag in the publish mode."
               exit 1
             fi
-            gh release upload "$TAG" "$xpi" "$sources" --clobber
+            gh release upload "$TAG" "$xpi" "$chrome" "$sources" --clobber
             gh release edit "$TAG" --title "$title" --notes-file release/pre-release-notes.md \
               --draft=false --prerelease
           else
             gh release create "$TAG" --prerelease --verify-tag --title "$title" \
-              --notes-file release/pre-release-notes.md "$xpi" "$sources"
+              --notes-file release/pre-release-notes.md "$xpi" "$chrome" "$sources"
           fi
           {
             echo "### $title"
