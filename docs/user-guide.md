@@ -133,7 +133,7 @@ dot that says whether it records and, while it does, how long it has run.
 | Amber bars | **Paused** | Paused: nothing is recorded until you press Resume. |
 | A turning ring | **Saving…** | The recording stopped and its file is being saved. |
 | A grey ring | **Waiting to be admitted**, **Waiting for participants**, **Ready to record** | Not recording yet: you are in a lobby or a waiting room, you are alone in the call, or you can press Record. |
-| An amber square | **Not recording** | Not recording until the add-on has taken what the page holds ([a full disk](#a-full-disk-or-a-disabled-add-on)), after an encoder failed four times in a row (press Record to try again), or in a call at an address Zen Recorder does not know ([a new address](#a-meeting-at-a-new-address)). |
+| An amber square | **Not recording** | Not recording until the add-on has taken what the page holds ([a full disk](#a-full-disk-or-a-disabled-add-on)), after an encoder failed four times in a row (press Record to try again), in a call at an address Zen Recorder does not know ([a new address](#a-meeting-at-a-new-address)), or in a tab that was open before Zen Recorder ([reload it](#a-tab-open-before-zen-recorder)). |
 
 - Click the card, or press Enter on it, for the details: the microphone, the video, and the
   Record, Pause, Resume and Stop buttons. Click again or press Escape to close them.
@@ -368,6 +368,21 @@ The same holds for the microphone button. When Teams shows it in a state Zen Rec
 know, Zen Recorder records your microphone rather than risk losing your voice, even if you muted
 it, and the Diagnostics log says so in one line, `the microphone button shows a state this version
 does not know`.
+
+### A tab open before Zen Recorder
+
+Zen Recorder hears a call through the page: it has to be in the page before the page opens your
+microphone and the call. A meeting tab that was already open when you installed Zen Recorder,
+turned it on, or gave it access to the site has its microphone and call open already, so Zen
+Recorder cannot hear them. Rather than record the video with no sound, it records nothing there and
+says so:
+
+- The status card shows **Not recording** and **Reload needed**, without a Record button, and a
+  message next to it tells you once. The popup's card for that meeting says the same, and the
+  toolbar button shows **!** on amber.
+- The Diagnostics log has one line: `started after this page loaded`.
+
+Reload the tab. A call in progress has to be joined again; after that, it records as usual.
 
 ### An update or a reload in the middle of a call
 

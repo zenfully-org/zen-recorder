@@ -42,6 +42,10 @@ export function runPageRecorder(options: PageRecorderOptions): void {
   // mixer and encoder) keeps running: leave it alone instead of recording twice.
   const platform = getPlatform(import.meta.env.BROWSER);
   const session = claimPageSession(window, () => {
+    // A content script declared for document_start finds the page still loading. Past that, the
+    // browser put this one into a page already open (an install, an enable, site access granted
+    // later), and the page's microphone and call were opened before the hooks below.
+    const startedLate = window.document.readyState !== 'loading';
     // Before every hook the session installs, so they wrap it as they would the browser's own.
     if (import.meta.env.WXT_E2E === '1') {
       installDisplayMediaStub({
@@ -88,6 +92,7 @@ export function runPageRecorder(options: PageRecorderOptions): void {
         : {}),
       ...(platform.canvasColour ? { canvasColour: platform.canvasColour } : {}),
       createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tap }),
+      startedLate,
     });
   });
   if (!session) return;

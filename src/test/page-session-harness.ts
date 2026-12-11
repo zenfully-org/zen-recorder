@@ -61,6 +61,8 @@ export interface SessionOptions {
   chunkPayload?: 'bytes';
   /** The element a remote track plays on, for a platform that needs one (Chrome). */
   createSink?: () => MixerSink;
+  /** The session starts after its page loaded: the add-on came to a tab already open. */
+  startedLate?: boolean;
 }
 
 /**
@@ -262,6 +264,7 @@ export function setupPageSession(options: SessionOptions = {}) {
       : { backlogLimitBytes: () => options.backlogLimitBytes ?? 0 }),
     ...(options.chunkPayload ? { chunkPayload: options.chunkPayload } : {}),
     ...(options.createSink ? { createSink: options.createSink } : {}),
+    ...(options.startedLate ? { startedLate: true } : {}),
     ...(options.defaultFactories
       ? {}
       : {
