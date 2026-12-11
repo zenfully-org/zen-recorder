@@ -186,7 +186,7 @@
       "max-lines-per-function": 333
     },
     "file": {
-      "max-lines": 1457
+      "max-lines": 1443
     }
   },
   "src/lib/page/create-page-session.ts": {

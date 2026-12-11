@@ -12,6 +12,24 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.0 - 2026-12-11
+
+### Added
+
+- Zen Recorder runs in Google Chrome 147 or later too, on Google Meet, Zoom and Microsoft Teams. Each
+  release on GitHub carries `zen-recorder-<version>-chrome.zip`, which Chrome loads from a folder
+  (`chrome://extensions`, Developer mode, Load unpacked). It is not in the Chrome Web Store, and
+  Chrome does not update it by itself: unzip a new version over the same folder and reload it (#330)
+
+### Fixed
+
+- Zoom Events sessions you watch in the browser record, like any Zoom meeting: the recording and its
+  notes are named after the session. Before, Zen Recorder did not look inside the frame where Zoom
+  Events shows the session, so nothing recorded there, not even on Record, and nothing said why (#327)
+- On Google Meet, a recording no longer starts while you are alone in the call. Meet shows its people
+  count a moment after the call screen, and until then Zen Recorder went by the call's audio
+  connections, which Meet opens before anyone joins (#331)
+
 ## 0.5.7 - 2026-12-03
 
 ### Added
