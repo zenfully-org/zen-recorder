@@ -103,9 +103,10 @@ export default defineConfig({
       permissions: [...getManifestPermissions(), ...target.permissions],
       host_permissions: [
         ...getProviderCatalog().flatMap((provider) => provider.origins),
-        // Chrome's background puts the content scripts into the tabs open at an update, and needs
-        // their addresses for that: in a test build, the fixture's too.
-        ...(E2E && target.permissions.includes('scripting') ? FIXTURE_MATCHES : []),
+        // The background puts the content scripts into open tabs (Chrome's at an update, every
+        // browser's once a site is granted again), and needs their addresses for that: in a test
+        // build, the fixture's too.
+        ...(E2E ? FIXTURE_MATCHES : []),
       ],
       // The meeting services' pages only (and the fixture's in a test build): the file's URL names
       // the extension's per-install id.

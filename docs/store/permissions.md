@@ -48,6 +48,15 @@ crashed, or whose browser closed in the middle of a meeting, is saved from the p
 IndexedDB. An alarm wakes the extension's background page even when Firefox has suspended it in
 the meantime, which a timer does not.
 
+### `scripting`
+
+When you give the extension back a site you had turned off (`about:addons` → Zen Recorder →
+Permissions, or the popup's **Grant access**), Firefox puts its content scripts into the pages of
+that site you open from then on, but not into the ones already open. The background puts the
+manifest's own two content scripts (below) into those tabs (`scripting.executeScript`), and
+nothing else, so a meeting tab open meanwhile shows its status card and says it needs a reload,
+instead of showing nothing.
+
 ## Host permissions
 
 | Site | Service | Why |

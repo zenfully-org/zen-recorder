@@ -1,9 +1,8 @@
 // @vitest-environment node
 /**
  * The manifest keys only one browser reads. Firefox gets its add-on settings and the auto-grant of
- * host permissions for temporary installs; Chrome gets the public key that fixes its extension id,
- * the permission for the offscreen document its service worker makes object URLs in, and the one
- * to put the content scripts into the tabs open at an update, which Chrome leaves without. Each
+ * host permissions for temporary installs; Chrome gets the public key that fixes its extension id
+ * and the permission for the offscreen document its service worker makes object URLs in. Each
  * build carries none of the other's keys: Chrome warns about every key it does not know.
  */
 import { createHash } from 'node:crypto';
@@ -23,10 +22,10 @@ describe('getBrowserManifest', () => {
     });
   });
 
-  it('gives Chrome a key, a minimum version, its two permissions, and no Firefox key', () => {
+  it('gives Chrome a key, a minimum version, its permission, and no Firefox key', () => {
     const manifest = getBrowserManifest('chrome', undefined);
 
-    expect(manifest.permissions).toEqual(['offscreen', 'scripting']);
+    expect(manifest.permissions).toEqual(['offscreen']);
     expect(Object.keys(manifest.fields).sort()).toEqual(['key', 'minimum_chrome_version']);
   });
 

@@ -31,6 +31,7 @@ import {
   waitForNewRecording,
 } from './harness';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
+import { readCardButtons } from './read-card-buttons';
 import { meetingUrl } from './targets';
 import { waitForEveryTrack } from './wait-for-every-track';
 
@@ -55,14 +56,10 @@ const readSnapshot = async (page: Page) =>
   );
 
 /** What the status card shows: its text and the buttons it offers. */
-const readCard = (page: Page) =>
-  page.evaluate(() => {
-    const root = window.__fixture.cardRoot();
-    const buttons = [...(root?.querySelectorAll<HTMLElement>('.zr-btn') ?? [])]
-      .filter((button) => !button.hidden)
-      .map((button) => button.textContent ?? '');
-    return { text: window.__fixture.overlayState()?.text ?? '', buttons };
-  });
+const readCard = async (page: Page) => ({
+  text: await page.evaluate(() => window.__fixture.overlayState()?.text ?? ''),
+  buttons: await readCardButtons(page),
+});
 
 async function openWithoutTheAddOn(browser: Browser, url: string): Promise<Page> {
   const page = await browser.newPage();

@@ -44,9 +44,8 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
     // its folder changes, so its build ignores it.
     return {
       // The service worker has no URL.createObjectURL; an offscreen document makes the object URLs
-      // the downloads API saves files from. Chrome leaves the tabs open at an update without the
-      // new content scripts; the background puts them in (`scripting.executeScript`).
-      permissions: ['offscreen', 'scripting'],
+      // the downloads API saves files from.
+      permissions: ['offscreen'],
       fields: { key: CHROME_KEY, minimum_chrome_version: MINIMUM_CHROME_VERSION },
     };
   }
