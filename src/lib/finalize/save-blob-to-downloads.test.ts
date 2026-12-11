@@ -130,6 +130,22 @@ describe('saveBlobToDownloads', () => {
       settlesAtMs: 1000,
       message: 'download timed out',
     },
+    // Chrome asks where to save each file when its settings say so, `saveAs: false` or not, and
+    // closing its dialog cancels the download.
+    {
+      name: 'cancelled, by the person',
+      answers: [[{ id: 7, state: 'interrupted', filename: '', error: 'USER_CANCELED' }]],
+      settlesAtMs: 0,
+      message:
+        "download cancelled: the browser's Save dialog was closed, or the download was cancelled in its list",
+    },
+    // A download has no file until the person answers that dialog.
+    {
+      name: 'still waiting for a file name at the timeout',
+      answers: [[{ id: 7, state: 'in_progress', filename: '' }]],
+      settlesAtMs: 1000,
+      message: "download timed out: the browser's Save dialog was not answered",
+    },
   ] satisfies {
     name: string;
     answers: DownloadProgress[][];

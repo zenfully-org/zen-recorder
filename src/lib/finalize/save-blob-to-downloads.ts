@@ -56,6 +56,17 @@ export interface DownloadsDeps {
   remember?: (url: string) => Promise<void>;
 }
 
+/**
+ * Why a save failed, in words for the popup's row, when the person stopped it. Chrome asks where
+ * to save each file when its download settings say so, even for an extension that passes
+ * `saveAs: false` (Firefox's own setting gives way to it), and closing that dialog cancels the
+ * download; so does Cancel in either browser's download list.
+ */
+const CANCELLED =
+  "download cancelled: the browser's Save dialog was closed, or the download was cancelled in its list";
+/** A download has no file name until the person answers that dialog. */
+const UNANSWERED = "download timed out: the browser's Save dialog was not answered";
+
 /** How long a save waits for a download, and how often it looks. */
 interface Timing {
   pollMs: number;
@@ -78,7 +89,7 @@ async function waitForEnd(
     if (waitedMs >= timing.timeoutMs) {
       // One that ended meanwhile cannot be cancelled: it is on disk, and the caller hears it failed.
       await deps.cancel(downloadId).catch(() => undefined);
-      throw new Error('download timed out');
+      throw new Error(item.filename === '' ? UNANSWERED : 'download timed out');
     }
     await new Promise<void>((resolve) => {
       deps.setTimeout(resolve, timing.pollMs);
@@ -120,7 +131,11 @@ export async function saveBlobToDownloads(
     const end = await waitForEnd(downloadId, deps, timing);
     if (!end) throw new Error(`download ${downloadId} is no longer in the download list`);
     if (end.state === 'interrupted') {
-      throw new Error(`download interrupted: ${end.error ?? 'unknown'}`);
+      throw new Error(
+        end.error === 'USER_CANCELED'
+          ? CANCELLED
+          : `download interrupted: ${end.error ?? 'unknown'}`,
+      );
     }
     return { downloadId, filename: end.filename };
   } finally {

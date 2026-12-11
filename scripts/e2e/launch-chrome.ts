@@ -24,6 +24,10 @@ export interface ChromeLaunchOptions {
   downloadDir: string;
   /** Where the fake microphone's tone file is kept. */
   e2eDir: string;
+  /** Chrome's "Ask where to save each file before downloading" (off by default). */
+  askWhereToSave?: boolean;
+  /** Headless or not, whatever `E2E_HEADLESS` says. */
+  headless?: boolean;
 }
 
 /** A 1 kHz sine, 10 s long, which Chrome loops: the tone Firefox's fake microphone plays. */
@@ -42,7 +46,7 @@ function micToneFile(e2eDir: string): string {
 const preferencesSchema = z.record(z.string(), z.unknown());
 
 /** Sets the profile's download folder, keeping whatever else a kept profile holds. */
-function setDownloadFolder(profileDir: string, downloadDir: string): void {
+function setDownloadFolder(profileDir: string, downloadDir: string, askWhereToSave: boolean): void {
   const file = path.join(profileDir, 'Default', 'Preferences');
   mkdirSync(path.dirname(file), { recursive: true });
   const existing = existsSync(file)
@@ -52,7 +56,7 @@ function setDownloadFolder(profileDir: string, downloadDir: string): void {
     ...existing,
     download: {
       default_directory: downloadDir,
-      prompt_for_download: false,
+      prompt_for_download: askWhereToSave,
       directory_upgrade: true,
     },
     savefile: { default_directory: downloadDir },
@@ -63,11 +67,11 @@ function setDownloadFolder(profileDir: string, downloadDir: string): void {
 export async function launchChrome(options: ChromeLaunchOptions): Promise<Browser> {
   const profileDir =
     options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'zen-recorder-chrome-'));
-  setDownloadFolder(profileDir, options.downloadDir);
+  setDownloadFolder(profileDir, options.downloadDir, options.askWhereToSave ?? false);
   const browser = await puppeteer.launch({
     browser: 'chrome',
     executablePath: await chromeExecutable(),
-    headless: process.env['E2E_HEADLESS'] !== '0',
+    headless: options.headless ?? process.env['E2E_HEADLESS'] !== '0',
     pipe: true,
     enableExtensions: true,
     userDataDir: profileDir,
