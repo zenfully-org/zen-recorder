@@ -28,16 +28,28 @@ import { z } from 'zod';
 import { holdBrowserLock } from '../browser-lock/hold-browser-lock';
 import { describeCardWait } from './describe-card-wait';
 import { describeMissingButton } from './describe-missing-button';
+import { e2eBrowser } from './e2e-browser';
 import { firefoxForPlatform } from './firefox-for-platform';
 import { isLostDocument } from './is-lost-document';
 import type { VideoStatsSample } from './judge-frame-span';
+import { launchChrome } from './launch-chrome';
 import { type CardClick, pressWhenShown } from './press-when-shown';
 import { type DrawnBadge, readDrawnBadge } from './read-drawn-badge';
 
 export const ROOT = path.resolve(import.meta.dirname, '../..');
+/** The browser the run drives (`E2E_BROWSER`): Firefox unless it says Chrome. */
+export const E2E_BROWSER = e2eBrowser();
+/**
+ * The name the browser gives a download whose name is taken, the `n`th time: Firefox writes
+ * `X(1).webm`, Chrome `X (1).webm`.
+ */
+export const numberedName = (name: string, n: number): string =>
+  name.replace(/(\.[^.]*)?$/, (extension) =>
+    E2E_BROWSER === 'chrome' ? ` (${n})${extension}` : `(${n})${extension}`,
+  );
 /** The built extension; `E2E_EXTENSION_DIR` points at another build (A/B benchmarks). */
 export const EXTENSION_DIR =
-  process.env['E2E_EXTENSION_DIR'] ?? path.join(ROOT, '.output/firefox-mv3');
+  process.env['E2E_EXTENSION_DIR'] ?? path.join(ROOT, `.output/${E2E_BROWSER}-mv3`);
 /** The browser: `E2E_FIREFOX`, else the one `pnpm setup:firefox` put under `.tools/`. */
 export const FIREFOX =
   process.env['E2E_FIREFOX'] ??
@@ -51,7 +63,8 @@ export const PORT = Number(process.env['E2E_FIXTURE_PORT'] ?? 4175);
 const builtManifestSchema = z.object({
   version: z.string(),
   description: z.string(),
-  browser_specific_settings: z.object({ gecko: z.object({ id: z.string() }) }),
+  // Firefox's build only; Chrome's names its id through its key.
+  browser_specific_settings: z.object({ gecko: z.object({ id: z.string() }) }).optional(),
   commands: z.record(
     z.string(),
     z.object({ suggested_key: z.object({ default: z.string() }).optional() }),
@@ -274,7 +287,10 @@ const toolbarBadgeSchema = z.object({
  * What the toolbar button shows: as the background reads it, colours as `[r, g, b, a]`, and as
  * the browser window draws the badge (`drawn`), which says whether all of its text shows.
  */
-export type ToolbarBadge = z.infer<typeof toolbarBadgeSchema> & { drawn: DrawnBadge };
+export type ToolbarBadge = z.infer<typeof toolbarBadgeSchema> & {
+  /** Null in Chrome, whose toolbar no page or protocol can read. */
+  drawn: DrawnBadge | null;
+};
 
 /**
  * Reads the toolbar button's badge and title through the background (e2e builds only), then the
@@ -282,7 +298,8 @@ export type ToolbarBadge = z.infer<typeof toolbarBadgeSchema> & { drawn: DrawnBa
  */
 export async function readBadge(page: Page): Promise<ToolbarBadge> {
   const badge = toolbarBadgeSchema.parse(await probe(page, 'badge'));
-  const id = builtManifest().browser_specific_settings.gecko.id;
+  const id = builtManifest().browser_specific_settings?.gecko.id;
+  if (E2E_BROWSER === 'chrome' || !id) return { ...badge, drawn: null };
   return { ...badge, drawn: await readDrawnBadge(page.browser(), id) };
 }
 
@@ -931,6 +948,13 @@ export async function launch(
   options: { profileDir?: string; prefs?: Record<string, boolean | number | string> } = {},
 ): Promise<Browser> {
   await holdBrowserLock();
+  if (E2E_BROWSER === 'chrome') {
+    return launchChrome({
+      ...(options.profileDir ? { profileDir: options.profileDir } : {}),
+      downloadDir: DOWNLOAD_DIR,
+      e2eDir: E2E_DIR,
+    });
+  }
   // WebDriver BiDi may then reach the browser window (`evaluateInChrome`), as no page can. Firefox
   // 159 reads this only from the environment: it removed the `--remote-allow-system-access` flag
   // (Bugzilla 2054896), and 154 to 158 read the variable as well. Set here, the browser inherits it

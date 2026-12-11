@@ -22,7 +22,7 @@
  * Every buffer carries the graph frame of its first sample, on the context's clock, so the
  * encoder places it where it was captured, not where the page got it. The worklet reads
  * `currentFrame`, which Gecko advances with every render quantum; the ScriptProcessor's first
- * `playbackTime` is the graph time at its buffer's end, and its buffers follow each other. The
+ * `playbackTime` places its first buffer (`ProcessorTime`), and its buffers follow each other. The
  * same frames place a `capture()` call: the worklet marks it in its own stream, and a
  * ScriptProcessor's buffer is cut where the caller's clock puts the call on the graph's clock, so a
  * Pause or a Stop keeps none of the 341 ms after it, and a Resume loses none.
@@ -37,6 +37,15 @@ export interface AudioSamples {
   /** The graph frame of the first sample: `AudioContext.currentTime` × `sampleRate` then. */
   frame: number;
 }
+
+/**
+ * What a ScriptProcessor event's `playbackTime` says. Gecko gives the graph's time at the end of
+ * the input buffer (`input-end`). Chromium gives one buffer after the graph's time when the page
+ * handles the event (`buffer-after-dispatch`, `ScriptProcessorHandler::FireProcessEvent`): the input
+ * buffer ended a buffer before that, less the page's lag, which Chromium's time includes even for
+ * the first buffer.
+ */
+export type ProcessorTime = 'input-end' | 'buffer-after-dispatch';
 
 export interface AudioTapDeps {
   context: AudioContext;
@@ -56,6 +65,8 @@ export interface AudioTapDeps {
   addModule?: (worklet: AudioWorklet, url: string) => Promise<void>;
   /** ScriptProcessor fallback buffer size (power of two, 256–16384). */
   bufferSize?: number;
+  /** What the browser's ScriptProcessor `playbackTime` says; Gecko's by default. */
+  processorTime?: ProcessorTime;
   setTimeout: (handler: () => void, ms: number) => number;
   clearTimeout: (id: number) => void;
 }
@@ -151,6 +162,17 @@ async function loadModule(
   return file !== null && (await load(file)) ? 'file' : null;
 }
 
+/**
+ * The graph frame a ScriptProcessor's first buffer starts at, from its event's `playbackTime`.
+ * Later `playbackTime`s add the page's lag (Gecko's first is free of it; Chromium's has the lag of
+ * the first event), so the buffers after the first are counted on from it.
+ */
+function firstFrameOf(event: AudioProcessingEvent, time: ProcessorTime = 'input-end'): number {
+  const { length, sampleRate } = event.inputBuffer;
+  const buffersAhead = time === 'buffer-after-dispatch' ? 2 : 1;
+  return Math.round(event.playbackTime * sampleRate) - buffersAhead * length;
+}
+
 export function createAudioTap(deps: AudioTapDeps): AudioTap {
   const { context } = deps;
   const bufferSize = deps.bufferSize ?? 16384;
@@ -192,11 +214,11 @@ export function createAudioTap(deps: AudioTapDeps): AudioTap {
 
   const attachProcessor = (): void => {
     const processor = context.createScriptProcessor(bufferSize, 1, 1);
-    /** Where the next buffer starts: only the first `playbackTime` is free of the page's lag. */
+    /** Where the next buffer starts: only the first `playbackTime` is read (`firstFrameOf`). */
     let nextFrame: number | null = null;
     processor.onaudioprocess = (event) => {
       const data = new Float32Array(event.inputBuffer.getChannelData(0));
-      const frame = nextFrame ?? Math.round(event.playbackTime * context.sampleRate) - data.length;
+      const frame = nextFrame ?? firstFrameOf(event, deps.processorTime);
       nextFrame = frame + data.length;
       emitCut({ data, frame, rate: context.sampleRate }, changes, { emit, apply: applyChanges });
       armIdleTimer();

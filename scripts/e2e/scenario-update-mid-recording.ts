@@ -24,6 +24,7 @@ import { buildUpgradeBase } from './build-upgrade-base';
 import {
   currentRecordingId,
   describeWebm,
+  E2E_BROWSER,
   EXTENSION_DIR,
   expectEqual,
   inspectWebm,
@@ -107,6 +108,10 @@ export async function scenarioUpdateMidRecording({ target }: ScenarioContext): P
     `▶ ${target.id} scenario 88: the add-on is updated mid-recording → one complete file per call, nothing recovered`,
   );
   const base = buildUpgradeBase();
+  if (base.dir === null) {
+    console.log(`  skipped: ${base.name} has no ${E2E_BROWSER} build to update from`);
+    return;
+  }
   console.log(`  updating from ${base.name}`);
   const start = new Set(await listWebm());
   const browser = await launch();

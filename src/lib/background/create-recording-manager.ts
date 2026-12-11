@@ -11,6 +11,8 @@ import { createStoreAlerts } from '@/lib/background/create-store-alerts';
 import { recordingEndPatch } from '@/lib/background/recording-end-patch';
 import { recordingsClaimedBy } from '@/lib/background/recordings-claimed-by';
 import { storeMeetingEvents } from '@/lib/background/store-meeting-events';
+import { chunkBlob } from '@/lib/protocol/chunk-blob';
+import { chunkByteLength } from '@/lib/protocol/chunk-byte-length';
 import { parseTabToBackground } from '@/lib/protocol/parse-tab-to-background';
 import type { ChunkStore } from '@/lib/storage/open-chunk-store';
 import type { EventStore } from '@/lib/storage/open-event-store';
@@ -52,6 +54,11 @@ export interface RecordingManagerDeps {
     options: { recovered: boolean },
   ) => Promise<RecordingMeta | undefined>;
   onSnapshotsChanged: (snapshots: TabSnapshot[]) => void;
+  /**
+   * Reads a tab's message as its Port delivered it: a Port that carries JSON only brings bytes
+   * written as text (`decodePortMessage`); a structured-clone Port brings the message as it was.
+   */
+  decode?: (raw: unknown) => unknown;
   /** Called once a recording's metadata has been stored (e.g. to check disk headroom). */
   onRecordingStarted?: (info: RecordingStartedInfo) => void;
   /** Log lines relayed from the Meet page (kept in the diagnostics log). */
@@ -116,8 +123,8 @@ const storeChunk = async (
   await deps.store.putChunk({
     recordingId: chunk.recordingId,
     seq: chunk.seq,
-    blob: chunk.blob,
-    byteLength: chunk.blob.size,
+    blob: chunkBlob(chunk),
+    byteLength: chunkByteLength(chunk),
     receivedAt: now(),
   });
   if (meta) {
@@ -131,7 +138,7 @@ const storeChunk = async (
         ? { lastChunkAt: now() }
         : {
             chunkCount: chunk.seq + 1,
-            byteSize: meta.byteSize + chunk.blob.size,
+            byteSize: meta.byteSize + chunkByteLength(chunk),
             durationMs: chunk.timestampMs,
             lastChunkAt: now(),
           },
@@ -256,7 +263,7 @@ export function createRecordingManager(deps: RecordingManagerDeps): RecordingMan
       };
       connections.set(tabId, tab);
       port.onMessage.addListener((raw: unknown) => {
-        const message = parseTabToBackground(raw);
+        const message = parseTabToBackground(deps.decode ? deps.decode(raw) : raw);
         if (!message) {
           warn('ignoring malformed tab message', raw);
           return;

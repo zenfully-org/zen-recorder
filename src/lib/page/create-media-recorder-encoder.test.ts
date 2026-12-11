@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { chunkBlob } from '@/lib/protocol/chunk-blob';
+import type { ChunkPayload } from '@/lib/types';
 import { createFakeMediaRecorder } from '@/test/fakes/create-fake-media-recorder';
 import { createMediaRecorderEncoder, type EncodedChunk } from './create-media-recorder-encoder';
 
-function setup(factoryOptions: Parameters<typeof createFakeMediaRecorder>[0] = {}) {
+function setup(
+  factoryOptions: Parameters<typeof createFakeMediaRecorder>[0] = {},
+  payload?: ChunkPayload,
+) {
   const factory = createFakeMediaRecorder(factoryOptions);
   const chunks: EncodedChunk[] = [];
   const errors: Error[] = [];
@@ -13,6 +18,7 @@ function setup(factoryOptions: Parameters<typeof createFakeMediaRecorder>[0] = {
     MediaRecorder: factory.Ctor,
     now: () => time,
     audioClock: () => graph,
+    ...(payload ? { payload } : {}),
     onChunk: (c) => chunks.push(c),
     onError: (e) => errors.push(e),
   });
@@ -29,6 +35,77 @@ function setup(factoryOptions: Parameters<typeof createFakeMediaRecorder>[0] = {
 }
 
 describe('createMediaRecorderEncoder', () => {
+  it('hands over bytes in the order the recorder gave its Blobs, when asked for bytes', async () => {
+    const { factory, chunks, encoder, options } = setup({}, 'bytes');
+    encoder.start(new MediaStream(), options);
+    const instance = factory.instances[0];
+    if (!instance) throw new Error('no instance');
+    instance.emitData(3);
+    instance.emitData(0);
+    instance.emitData(2);
+    expect(chunks).toEqual([]);
+
+    await encoder.stop();
+
+    expect(chunks.map((c) => ['bytes' in c, c.seq, chunkBlob(c).size])).toEqual([
+      [true, 0, 3],
+      [true, 1, 2],
+    ]);
+  });
+
+  // The chunks concatenate into the file: one missing leaves a hole, or a file without its header
+  // when it is the first. What was handed over stays a whole file, and the error restarts the
+  // recording.
+  it.each([
+    ['an Error', new Error('the Blob could not be read'), 'the Blob could not be read'],
+    ['another value', 'NotReadableError', 'NotReadableError'],
+  ])(
+    'hands over nothing after a Blob it could not read (%s), reports it once, and stops',
+    async (_name, reason, message) => {
+      const { factory, chunks, errors, encoder, options } = setup({}, 'bytes');
+      encoder.start(new MediaStream(), options);
+      const instance = factory.instances[0];
+      if (!instance) throw new Error('no instance');
+      instance.emitData(3);
+      instance.emitBlob(createUnreadableBlob(reason));
+      instance.emitData(2);
+      instance.emitBlob(createUnreadableBlob(new Error('not read at all')));
+
+      await encoder.stop();
+
+      expect(errors.map((e) => e.message)).toEqual([message]);
+      expect(chunks.map((c) => [c.seq, chunkBlob(c).size])).toEqual([[0, 3]]);
+    },
+  );
+
+  it('reports a chunk the session could not take, hands over nothing after it, and still stops', async () => {
+    const factory = createFakeMediaRecorder();
+    const taken: number[] = [];
+    const errors: string[] = [];
+    const encoder = createMediaRecorderEncoder({
+      MediaRecorder: factory.Ctor,
+      now: () => 0,
+      audioClock: () => 0,
+      payload: 'bytes',
+      onChunk: (chunk) => {
+        if (chunk.seq === 1) throw new Error('the sender refused it');
+        taken.push(chunk.seq);
+      },
+      onError: (error) => errors.push(error.message),
+    });
+    encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 3000 });
+    const instance = factory.instances[0];
+    if (!instance) throw new Error('no instance');
+    instance.emitData(3);
+    instance.emitData(3);
+    instance.emitData(3);
+
+    await expect(encoder.stop()).resolves.toBeUndefined();
+
+    expect(taken).toEqual([0]);
+    expect(errors).toEqual(['the sender refused it']);
+  });
+
   it('starts a recorder with the preferred mime type, bitrate and timeslice', () => {
     const { factory, encoder, options } = setup();
     expect(encoder.state()).toBe('inactive');
@@ -66,7 +143,7 @@ describe('createMediaRecorderEncoder', () => {
     instance.emitData(0);
     tick(3000);
     instance.emitData(20);
-    expect(chunks.map((c) => [c.seq, c.blob.size, c.timestampMs])).toEqual([
+    expect(chunks.map((c) => [c.seq, chunkBlob(c).size, c.timestampMs])).toEqual([
       [0, 10, 3000],
       [1, 20, 6000],
     ]);
@@ -155,3 +232,10 @@ describe('createMediaRecorderEncoder, the position in the file', () => {
     expect(encoder.mediaTimeMs()).toBe(2000);
   });
 });
+
+/** A Blob whose bytes cannot be read, as one whose backing file went away. */
+function createUnreadableBlob(reason: unknown): Blob {
+  const blob = new Blob(['x']);
+  Object.defineProperty(blob, 'arrayBuffer', { value: () => Promise.reject(reason) });
+  return blob;
+}

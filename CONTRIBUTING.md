@@ -32,7 +32,7 @@ Each rule is explained, with its reasons, in [docs/development-rules.md](docs/de
 | [Parse every untyped input with zod](docs/development-rules.md#parse-every-untyped-input-with-zod) | review |
 | [Leave nothing on the meeting page's window](docs/development-rules.md#leave-nothing-on-the-meeting-pages-window): the recorder keeps its state in closures, zod its settings in the bundle | `pnpm build`, review |
 | [Never force a type](docs/development-rules.md#never-force-a-type): no `as X`, `!`, `any` or `@ts-ignore` | `pnpm check:conventions`, `pnpm compile` |
-| [Target Firefox only](docs/development-rules.md#target-firefox-only), version 140 or later | review |
+| [Target Firefox and Chrome from one code base](docs/development-rules.md#target-firefox-and-chrome-from-one-code-base): Firefox 140 or later, Chrome 147 or later | review |
 | [Keep each meeting service in its own folder](docs/development-rules.md#keep-each-service-in-its-own-folder) | review |
 | [Write comments a stranger can follow](docs/development-rules.md#write-comments-a-stranger-can-follow) | review |
 | [Bundle only libraries under a permissive licence or MPL-2.0](docs/development-rules.md#bundle-only-libraries-under-a-permissive-licence-or-mpl-20) | `pnpm build` |
@@ -97,7 +97,8 @@ A change is done when:
 | git | any recent | everything |
 | ffmpeg and ffprobe | any recent, with libopus and libvpx (distribution builds have both), on the `PATH` | the end-to-end run reads the saved files with them, and first writes a small WebM to check its audio measures |
 | Firefox | the one `pnpm setup:firefox` downloads, or yours through `E2E_FIREFOX` | the end-to-end run and the benchmarks |
-| A Firefox-based browser | 140 or later | trying a development build by hand |
+| Chrome for Testing | the one `pnpm setup:chrome` downloads, or yours through `E2E_CHROME` | the end-to-end run in Chrome (`E2E_BROWSER=chrome`) |
+| A Firefox-based browser, or Google Chrome | Firefox 140 or later, Chrome 147 or later | trying a development build by hand |
 
 Corepack ships with Node.js 24 and older. Node.js 25 and later no longer include it: install it
 once with `npm install --global corepack@latest`, the same command on Linux, macOS and Windows,
@@ -115,7 +116,11 @@ corepack enable          # once per Node.js install: makes `pnpm` the version pa
 pnpm install
 pnpm setup:firefox       # a Firefox for the end-to-end run, in .tools/ (nothing system-wide)
 pnpm build               # the extension, in .output/firefox-mv3
+pnpm build:chrome        # the same extension for Chrome, in .output/chrome-mv3
 ```
+
+To run the end-to-end scenarios in Chrome as well, `pnpm setup:chrome` downloads the Chrome for
+Testing that the project's Puppeteer pins, into Puppeteer's cache (`~/.cache/puppeteer`).
 
 `pnpm setup:firefox --help` shows where the browser lands on each system. When it is already
 there, the command only prints its version; delete its folder under `.tools/` to get a newer one.
@@ -313,7 +318,9 @@ A full run takes about 25 minutes per service. These variables narrow or change 
 | `E2E_LIST=1` | print the scenarios each service would run, in order, after `E2E_SCENARIOS` and `E2E_SHARD`, and stop: no build needed, no browser (`E2E_LIST=1 pnpm exec tsx scripts/e2e-fixture.ts`) |
 | `E2E_HEADLESS=0` | show the browser |
 | `E2E_KEEP_OPEN=1` | leave the browser open at the end |
+| `E2E_BROWSER=chrome` | run in Chrome for Testing (`pnpm setup:chrome`) instead of Firefox, with the Chrome build (`.output/chrome-mv3`) |
 | `E2E_FIREFOX=<path>` | use this Firefox instead of the one in `.tools/` |
+| `E2E_CHROME=<path>` | use this Chrome instead of the one `pnpm setup:chrome` downloaded |
 | `E2E_UPGRADE_FROM=<commit or tag>` | the build scenario 88 updates from, instead of the previous release |
 | `ZEN_RECORDER_BROWSER_LOCK=<file>` | the lock that lets one run at a time start Firefox (see [One browser run at a time](#one-browser-run-at-a-time)) |
 

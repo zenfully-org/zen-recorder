@@ -30,8 +30,9 @@ const revealedSchema = z.object({ revealed: z.array(z.string()) });
 
 /** What the row says when the browser no longer lists the file, up to the file's path. */
 export const NOT_LISTED =
-  'Could not show the file: Firefox no longer lists it among its downloads (it forgets them when ' +
-  'it restarts or when the list is cleared), so the download folder opened instead. It was saved as ';
+  'Could not show the file: the browser no longer lists it among its downloads (the list was ' +
+  'cleared, or the browser forgot it when it restarted), so the download folder opened instead. It was ' +
+  'saved as ';
 
 export async function scenarioPopupShowFile({ browser, target }: ScenarioContext): Promise<void> {
   console.log(

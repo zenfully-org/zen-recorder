@@ -16,14 +16,15 @@ import {
 } from '@/lib/page/create-chunk-sender';
 import { createLifecycleDriver } from '@/lib/page/create-lifecycle-driver';
 import {
-  createMediaRecorderEncoder,
-  type EncodedChunk,
-  type Encoder,
-} from '@/lib/page/create-media-recorder-encoder';
+  createMediaFactories,
+  type EncoderCallbacks,
+  type MediaFactoryDeps,
+} from '@/lib/page/create-media-factories';
+import type { Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createMeetingReports } from '@/lib/page/create-meeting-reports';
 import { createMicMirror, type MicMirror } from '@/lib/page/create-mic-mirror';
 import { createMicWatcher } from '@/lib/page/create-mic-watcher';
-import { createMixer, MIXER_CONTEXT_OPTIONS, type Mixer } from '@/lib/page/create-mixer';
+import { MIXER_CONTEXT_OPTIONS, type Mixer } from '@/lib/page/create-mixer';
 import { createOwnShares } from '@/lib/page/create-own-shares';
 import { createPageBacklog } from '@/lib/page/create-page-backlog';
 import type { PageMessenger } from '@/lib/page/create-page-messenger';
@@ -31,7 +32,7 @@ import { createPageNotes } from '@/lib/page/create-page-notes';
 import type { Seen } from '@/lib/page/create-signal-events';
 import { createVideoGate } from '@/lib/page/create-video-gate';
 import { createVideoProbe, type ProbeVideo } from '@/lib/page/create-video-probe';
-import { createVideoRecorder, type VideoRecorder } from '@/lib/page/create-video-recorder';
+import type { VideoRecorder } from '@/lib/page/create-video-recorder';
 import { createVisibilityWatch } from '@/lib/page/create-visibility-watch';
 import { formatBacklogFull } from '@/lib/page/format-backlog-full';
 import { formatRecordingStarted } from '@/lib/page/format-recording-started';
@@ -62,7 +63,6 @@ import type {
   StartTrigger,
   StopReason,
   TabSnapshot,
-  VideoTile,
 } from '@/lib/types';
 import { pickVideoPlan, type VideoPlan } from '@/lib/video/pick-video-plan';
 
@@ -81,29 +81,13 @@ export interface PageSession {
   dispose(): void;
 }
 
-interface EncoderCallbacks {
-  onChunk: (chunk: EncodedChunk) => void;
-  onError: (error: Error) => void;
-}
-
-/** What the audio-only encoder needs besides its callbacks. */
-interface AudioEncoderInput extends EncoderCallbacks {
-  /**
-   * The mixer's stream clock (seconds): Gecko stamps the file's audio by the frames the stream
-   * carries, silence included while the context is suspended.
-   */
-  audioClock: () => number;
-}
-
-export interface PageSessionDeps {
-  win: Window & typeof globalThis;
+/** The session's media factories (`MediaFactoryDeps`), and the rest of what it needs. */
+export interface PageSessionDeps extends MediaFactoryDeps {
   messenger: PageMessenger;
   /** The meeting service this page belongs to. */
   provider: MeetingProvider;
   /** The page's location as the provider should see it (normalized for the local fixture). */
   readLocation: () => MeetingLocation;
-  createEncoder?: (input: AudioEncoderInput) => Encoder;
-  createMixer?: () => Mixer;
   /**
    * Installs the page's screen-share hook (`installDisplayMediaHook`), reporting each screen a
    * share starts with; returns its uninstall, null where the page cannot share.
@@ -111,14 +95,6 @@ export interface PageSessionDeps {
   installDisplayMediaHook?: (onScreen: (screen: MediaStreamTrack) => void) => (() => void) | null;
   /** The context that keeps the page's audio graph running for the mixer (`createAudioWarmup`). */
   createWarmContext?: () => WarmContext;
-  createVideoRecorder?: (
-    input: EncoderCallbacks & {
-      plan: VideoPlan;
-      context: AudioContext;
-      findTiles: () => VideoTile[];
-      onLog?: (message: string) => void;
-    },
-  ) => VideoRecorder;
   probeVideo?: ProbeVideo;
   /**
    * How many bytes of unacked chunks a recording may hold, read when it starts. Default
@@ -153,17 +129,7 @@ const now = () => Date.now();
 
 export function createPageSession(deps: PageSessionDeps): PageSession {
   const { win, messenger, provider } = deps;
-  const createEncoder =
-    deps.createEncoder ??
-    ((input) =>
-      createMediaRecorderEncoder({
-        MediaRecorder: win.MediaRecorder,
-        now: () => win.performance.now(),
-        ...input,
-      }));
-  const makeMixer = deps.createMixer ?? (() => createMixer(win.document));
-  const makeVideoRecorder =
-    deps.createVideoRecorder ?? ((input) => createVideoRecorder({ win, ...input }));
+  const { createEncoder, makeMixer, makeVideoRecorder } = createMediaFactories(deps);
   /** The page's limit for chunks the extension has not taken, and its stopped recordings' ones. */
   const pageBacklog = createPageBacklog(deps.backlogLimitBytes ?? (() => MAX_PENDING_BYTES));
 

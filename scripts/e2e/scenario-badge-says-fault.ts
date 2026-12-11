@@ -21,7 +21,7 @@
  */
 import type { Page } from 'puppeteer';
 import { z } from 'zod';
-import { describeBadgeCut } from './describe-badge-cut';
+import { describeBadgeCut, describeDrawn } from './describe-badge-cut';
 import {
   currentRecordingId,
   openMeeting,
@@ -68,14 +68,18 @@ const WAITING: Wanted = { text: '!', title: 'Zen Recorder: waiting for space.', 
 /** The status card's amber, as Firefox gives the badge's colour back. */
 const AMBER = '254,154,0,255';
 
+/** Whether the browser window draws `text`; a browser whose toolbar cannot be read is believed. */
+const drawsText = (badge: ToolbarBadge, text: string): boolean =>
+  badge.drawn === null || badge.drawn.text === text;
+
 const shows = (badge: ToolbarBadge, wanted: Wanted): boolean =>
   badge.text === wanted.text &&
-  badge.drawn.text === wanted.text &&
+  drawsText(badge, wanted.text) &&
   badge.title.startsWith(wanted.title) &&
   (badge.color.join(',') === AMBER) === wanted.amber;
 
 const describeBadge = (badge: ToolbarBadge): string =>
-  `"${badge.text}" on rgba(${badge.color.join(', ')}) in rgba(${badge.textColor.join(', ')}), title "${badge.title}", drawn "${badge.drawn.text}" ${badge.drawn.scrollWidth} px in ${badge.drawn.clientWidth} px`;
+  `"${badge.text}" on rgba(${badge.color.join(', ')}) in rgba(${badge.textColor.join(', ')}), title "${badge.title}", ${describeDrawn(badge.drawn)}`;
 
 /**
  * Reads the badge until it shows `wanted`, for a while; logs it, and notes it when it does not, or

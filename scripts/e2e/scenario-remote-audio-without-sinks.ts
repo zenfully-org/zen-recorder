@@ -13,10 +13,16 @@
  * whose remote audio is a WebRTC track, the page then stops its own elements, so the recorder's
  * graph is the track's only consumer. On Zoom's, the element is how the remote audio exists at
  * all, and the recorder captures what it plays: it keeps playing.
+ *
+ * Chrome hears a remote WebRTC track in Web Audio only while a media element plays it (crbug
+ * 121673), so there the recorder plays each track it mixes on a muted element of its own, and the
+ * scenario wants one, and the remote audio in the file once the page's own elements stopped.
+ * Chrome names the frames of a MAIN-world content script by the extension's URL.
  */
 import path from 'node:path';
 import {
   describeWebm,
+  E2E_BROWSER,
   inspectWebm,
   listWebm,
   openMeeting,
@@ -53,7 +59,8 @@ export async function scenarioRemoteAudioWithoutSinks({
       if (this instanceof HTMLAudioElement && this.srcObject instanceof MediaStream) {
         // The first frame is this function's own.
         const callers = (new Error().stack ?? '').split('\n').slice(1).join('\n');
-        const byRecorder = callers.includes('<anonymous code>');
+        const byRecorder =
+          callers.includes('<anonymous code>') || callers.includes('chrome-extension://');
         played.push({ byRecorder, element: this });
       }
       return Reflect.apply(play, this, args);
@@ -94,7 +101,12 @@ export async function scenarioRemoteAudioWithoutSinks({
   console.log(
     `  elements the recorder played: ${sinks}; elements of the page stopped: ${stoppedByPage}; remote tone ${level.toFixed(1)} dBFS from ${(pageQuietFromS + 1).toFixed(1)} s`,
   );
-  if (sinks > 0) throw new Error(`the recorder played ${sinks} media element(s) of its own`);
+  if (E2E_BROWSER === 'firefox' && sinks > 0) {
+    throw new Error(`the recorder played ${sinks} media element(s) of its own`);
+  }
+  if (E2E_BROWSER === 'chrome' && target.id !== 'zoom' && sinks === 0) {
+    throw new Error('the recorder played no element for the remote track, which Chrome needs');
+  }
   if (!(level > TONE_FLOOR_DB)) {
     throw new Error(
       `the remote tone is missing from the file (${level.toFixed(1)} dBFS, expected above ${TONE_FLOOR_DB})`,

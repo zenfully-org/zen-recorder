@@ -7,7 +7,7 @@ import { type AudioTap, type AudioTapDeps, createAudioTap } from '@/lib/page/cre
 import { createByteBatcher } from '@/lib/page/create-byte-batcher';
 import type { EncodedChunk, Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createWebCodecsEncoder } from '@/lib/page/create-webcodecs-encoder';
-import type { VideoTile } from '@/lib/types';
+import type { ChunkPayload, VideoTile } from '@/lib/types';
 import { computeFrameSignature } from '@/lib/video/compute-frame-signature';
 import { createFrameClock, type FrameClock } from '@/lib/video/create-frame-clock';
 import { createFrameSignals } from '@/lib/video/create-frame-signals';
@@ -31,8 +31,15 @@ export interface VideoRecorderDeps {
   onChunk: (chunk: EncodedChunk) => void;
   onError: (error: Error) => void;
   onLog?: (message: string) => void;
-  /** Where else the audio tap may load its worklet's module, and through what (`createAudioTap`). */
-  tapModule?: Pick<AudioTapDeps, 'moduleFile' | 'addModule'>;
+  /**
+   * What the audio tap takes from the browser (`createAudioTap`): where else it may load its
+   * worklet's module, through what, and what a ScriptProcessor's `playbackTime` says.
+   */
+  tap?: Pick<AudioTapDeps, 'moduleFile' | 'addModule' | 'processorTime'>;
+  /** How the recorder hands its chunks over (`ChunkPayload`); Blobs by default. */
+  payload?: ChunkPayload;
+  /** The colour space the browser converts a canvas frame with (`Platform.canvasColour`). */
+  canvasColour?: VideoColorSpaceInit;
 }
 
 export interface VideoRecorder {
@@ -90,7 +97,7 @@ function createPageAudioTap(
     AudioWorkletNode: win.AudioWorkletNode,
     createObjectURL: (blob) => win.URL.createObjectURL(blob),
     revokeObjectURL: (url) => win.URL.revokeObjectURL(url),
-    ...deps.tapModule,
+    ...deps.tap,
     setTimeout: (handler, ms) => win.setTimeout(handler, ms),
     clearTimeout: (id) => win.clearTimeout(id),
   });
@@ -121,6 +128,7 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
   let clock: FrameClock | null = null;
   let heard = false;
   const encoder = createWebCodecsEncoder({
+    ...(deps.canvasColour ? { canvasColour: deps.canvasColour } : {}),
     plan,
     compositor,
     stats,
@@ -147,6 +155,7 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
         maxBytes: MAX_CHUNK_BYTES,
         maxMs,
         mimeType,
+        ...(deps.payload ? { payload: deps.payload } : {}),
         setTimeout: (handler, ms) => win.setTimeout(handler, ms),
         clearTimeout: (id) => win.clearTimeout(id),
         now,

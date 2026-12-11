@@ -19,7 +19,7 @@ const snapshot: TabSnapshot = {
 const chunk = { recordingId: 'r', seq: 0, blob: new Blob(['x']), timestampMs: 0 };
 const ended = { recordingId: 'r', chunkCount: 2, durationMs: 6000, reason: 'command' as const };
 
-function setup(options: { failConnect?: number } = {}) {
+function setup(options: { failConnect?: number; encode?: (message: unknown) => unknown } = {}) {
   const ports: FakePort[] = [];
   const received: BackgroundToTab[] = [];
   let failures = options.failConnect ?? 0;
@@ -39,6 +39,7 @@ function setup(options: { failConnect?: number } = {}) {
     clearTimeout: (id) => clearTimeout(id),
     ackTimeoutMs: 100,
     reconnectDelayMs: 50,
+    ...(options.encode ? { encode: options.encode } : {}),
   });
   return { bg, ports, received, connect };
 }
@@ -249,5 +250,31 @@ describe('createBackgroundPort, meeting events', () => {
     const timedOut = bg.sendEvents(batch);
     vi.advanceTimersByTime(100);
     await expect(timedOut).rejects.toThrow('ack timeout');
+  });
+});
+
+describe('createBackgroundPort with an encoder (a port that carries JSON only)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('posts each message as its encoder writes it (a port that carries JSON only)', () => {
+    const { bg, ports } = setup({ encode: (message) => ({ encoded: message }) });
+    bg.connect();
+
+    bg.send({ type: 'ping' });
+
+    expect(ports[0]?.posted).toEqual([{ encoded: { type: 'ping' } }]);
+  });
+
+  it('counts a message its encoder refuses as not sent', () => {
+    const { bg, ports } = setup({
+      encode: () => {
+        throw new Error('only Uint8Array bytes can cross a JSON port');
+      },
+    });
+    bg.connect();
+
+    expect(bg.send({ type: 'ping' })).toBe(false);
+    expect(ports[0]?.posted).toEqual([]);
   });
 });

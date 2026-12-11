@@ -27,12 +27,13 @@
  * older build shows everything it gets wrong.
  */
 import path from 'node:path';
-import type { Page } from 'puppeteer';
+import type { Browser, Page } from 'puppeteer';
 import { z } from 'zod';
 import type { MeetingNotesDocument } from '@/lib/notes/parse-meeting-notes';
 import { evaluateInChrome } from './evaluate-in-chrome';
 import {
   currentRecordingId,
+  E2E_BROWSER,
   failVideoEncoder,
   inspectWebm,
   listWebm,
@@ -394,7 +395,14 @@ function checkSignals(
  * WebDriver BiDi: Firefox's `browsingContext.activate` and `create` wait for the tab they hide to
  * report `visibilitychange`, which the visibility spoof keeps from them, and so wait for good.
  */
-async function selectTab(browser: object, url: string): Promise<void> {
+async function selectTab(browser: Browser, url: string): Promise<void> {
+  // Chrome brings a tab to the front without waiting for anything.
+  if (E2E_BROWSER === 'chrome') {
+    const pages = await browser.pages();
+    const tab = pages.find((page) => page.url() === url);
+    if (!tab) throw new Error(`no tab shows ${url}`);
+    return tab.bringToFront();
+  }
   await evaluateInChrome(
     browser,
     `(() => {

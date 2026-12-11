@@ -39,6 +39,7 @@ import { findScenarioRegistrations } from './e2e/find-scenario-registrations';
 import {
   assertAudioWorks,
   DOWNLOAD_DIR,
+  E2E_BROWSER,
   E2E_DIR,
   EXTENSION_DIR,
   FIREFOX,
@@ -48,6 +49,7 @@ import {
   selectAudioServer,
   waitForExtensionReady,
 } from './e2e/harness';
+import { chromeExecutable } from './e2e/launch-chrome';
 import { orderScenarios, type Scenario, type ScenarioOrder } from './e2e/order-scenarios';
 import { readScenarioSeconds } from './e2e/read-scenario-seconds';
 import { shardScenarios } from './e2e/shard-scenarios';
@@ -85,7 +87,7 @@ async function runTarget(
   scenarios: [string, Scenario][],
   progress: { scenario: FailedScenario | null },
 ): Promise<void> {
-  console.log(`\n━━ ${target.label} ━━`);
+  console.log(`\n━━ ${target.label} (${E2E_BROWSER}) ━━`);
   const browser = await launch();
   try {
     const id = await browser.installExtension(EXTENSION_DIR);
@@ -107,6 +109,14 @@ async function runTarget(
   }
 }
 
+/** Fails before the run when the extension or the browser it needs was not built. */
+async function assertBuildsExist(): Promise<void> {
+  if (!existsSync(EXTENSION_DIR)) throw new Error(`build first: ${EXTENSION_DIR} missing`);
+  const browser = E2E_BROWSER === 'chrome' ? await chromeExecutable() : FIREFOX;
+  if (!existsSync(browser))
+    throw new Error(`run pnpm setup:${E2E_BROWSER} first: ${browser} missing`);
+}
+
 async function main(): Promise<void> {
   // Before anything else: a scenario file without a registration, a taken name, an unknown
   // `after` or a loop stops the run here.
@@ -124,8 +134,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  if (!existsSync(EXTENSION_DIR)) throw new Error(`build first: ${EXTENSION_DIR} missing`);
-  if (!existsSync(FIREFOX)) throw new Error(`run pnpm setup:firefox first: ${FIREFOX} missing`);
+  await assertBuildsExist();
   // Before any scenario relies on them: the audio measures read the span they are given.
   assertAudioMeasuresWork();
   console.log('audio measures: ok (they read the seconds before a late first video frame)');

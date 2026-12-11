@@ -1,0 +1,103 @@
+import type { ProcessorTime } from '@/lib/page/create-audio-tap';
+
+/**
+ * What the recorder does differently in each browser it is built for. The code is one: WXT builds
+ * it once per browser, each entrypoint reads its row here once (`import.meta.env.BROWSER`, a
+ * constant of the build), and hands the modules the options that follow from it. No module reads
+ * the browser's name, so a new browser is a new row and the adapters its row names.
+ */
+export interface Platform {
+  /**
+   * How a `runtime.Port` carries a message: a structured clone (Firefox: Blobs and bytes as they
+   * are), or JSON (Chrome: bytes must be written as text, `encodePortMessage`, and a Blob cannot be
+   * read in time, so the page hands the bridge bytes).
+   */
+  portMessages: 'structured-clone' | 'json';
+  /**
+   * How the bridge hands the page's recorder its private `MessagePort`: as a `CustomEvent`'s
+   * detail, which every Firefox page session reads, or in a `MessageEvent`'s `ports`, since Chrome
+   * does not carry a detail's port from the content script's world into the page's.
+   */
+  pagePortEvent: 'detail' | 'ports';
+  /**
+   * Whether Web Audio hears a remote WebRTC track only while a media element plays it (Chromium,
+   * crbug 121673): the mixer then plays each track on a muted element of its own.
+   */
+  remoteAudioNeedsElement: boolean;
+  /**
+   * Where the object URLs the downloads API saves files from are made: in the background (an
+   * event page has `URL.createObjectURL`), or in an offscreen document (a service worker has none).
+   */
+  objectUrls: 'background' | 'offscreen';
+  /**
+   * Whether the background stops 30 s after its last event or extension API call even while it
+   * still works (a service worker), so long work keeps it alive with calls of its own.
+   */
+  backgroundStopsWhenIdle: boolean;
+  /** The scheme of the extension's own files, which the page loads the audio tap's module from. */
+  extensionScheme: 'moz-extension' | 'chrome-extension';
+  /**
+   * The colour space the browser's video encoder converts a canvas frame with, which the file is
+   * tagged with; null where the encoder's own report says it (`decoderConfig.colorSpace`). E2e
+   * scenario 50 decodes colour bars from a saved file with its tag, and fails, naming the
+   * conversion it finds, when a browser converts otherwise.
+   */
+  canvasColour: VideoColorSpaceInit | null;
+  /**
+   * Who puts the content scripts into the tabs that were open before an install or an update:
+   * Firefox does it itself, Chrome leaves them without (an update mid-call left the meeting tab's
+   * recorder with no bridge), so the background does it there (`injectContentScripts`).
+   */
+  contentScriptsAfterUpdate: 'browser' | 'background';
+  /**
+   * What a ScriptProcessor event's `playbackTime` says, which places the audio tap's first buffer
+   * where no AudioWorklet runs (`ProcessorTime`): Gecko's graph time at the input buffer's end, or
+   * Chromium's one buffer after the graph's time when the page handles the event.
+   */
+  processorTime: ProcessorTime;
+}
+
+/**
+ * How Firefox's video encoder turns the canvas into YUV, up to at least Firefox 160: libyuv's
+ * `ARGBToI420`, BT.601 at limited range (`ConvertToI420` in Gecko's dom/media/ImageConversion.cpp).
+ * Its own report says BT.709 whatever it did (Bugzilla 2057760). The primaries and the transfer
+ * are those of the sRGB canvas, BT.709's.
+ */
+const FIREFOX_CANVAS_COLOUR: VideoColorSpaceInit = {
+  primaries: 'bt709',
+  transfer: 'bt709',
+  matrix: 'smpte170m',
+  fullRange: false,
+};
+
+const PLATFORMS: Record<string, Platform> = {
+  firefox: {
+    portMessages: 'structured-clone',
+    pagePortEvent: 'detail',
+    remoteAudioNeedsElement: false,
+    objectUrls: 'background',
+    backgroundStopsWhenIdle: false,
+    extensionScheme: 'moz-extension',
+    canvasColour: FIREFOX_CANVAS_COLOUR,
+    contentScriptsAfterUpdate: 'browser',
+    processorTime: 'input-end',
+  },
+  chrome: {
+    portMessages: 'json',
+    pagePortEvent: 'ports',
+    remoteAudioNeedsElement: true,
+    objectUrls: 'offscreen',
+    backgroundStopsWhenIdle: true,
+    extensionScheme: 'chrome-extension',
+    canvasColour: null,
+    contentScriptsAfterUpdate: 'background',
+    processorTime: 'buffer-after-dispatch',
+  },
+};
+
+/** The row of `browser`, WXT's build target. */
+export function getPlatform(browser: string): Platform {
+  const platform = PLATFORMS[browser];
+  if (!platform) throw new Error(`no platform for the browser ${JSON.stringify(browser)}`);
+  return platform;
+}

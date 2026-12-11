@@ -14,6 +14,10 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     setupFiles: ['src/test/setup.ts'],
+    // Vitest fills `import.meta.env` from the environment, where `BROWSER` often names a program
+    // that opens links: the wiring the tests load is Firefox's, and each browser's options are
+    // tested through `getPlatform`.
+    env: { BROWSER: 'firefox' },
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.ts'],
     exclude: [...configDefaults.exclude, ...ignored],
     coverage: {

@@ -63,6 +63,28 @@ describe('saveBlobToDownloads', () => {
     expect(deps.revokeObjectURL).toHaveBeenCalledWith('blob:x');
   });
 
+  it('waits for an object URL made elsewhere (an offscreen document), and fails when none comes', async () => {
+    const { deps } = setup([[complete]]);
+    const offscreen = { ...deps, createObjectURL: vi.fn(async () => 'blob:offscreen') };
+
+    await expect(saveBlobToDownloads(blob, 'zen-recorder/a.webm', offscreen)).resolves.toEqual({
+      downloadId: 7,
+      filename: '/dl/zen-recorder/a.webm',
+    });
+    expect(offscreen.download).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'blob:offscreen' }),
+    );
+    expect(offscreen.revokeObjectURL).toHaveBeenCalledWith('blob:offscreen');
+
+    const refused = {
+      ...deps,
+      createObjectURL: vi.fn(() => Promise.reject(new Error('no offscreen document'))),
+    };
+    await expect(saveBlobToDownloads(blob, 'zen-recorder/a.webm', refused)).rejects.toThrow(
+      'no offscreen document',
+    );
+  });
+
   it('notices a download that completes right after the first search answered', async () => {
     // Firefox subscribes an onChanged listener in its parent process asynchronously, so the event
     // of a small file that completes right after `search` answered `in_progress` can reach nobody.

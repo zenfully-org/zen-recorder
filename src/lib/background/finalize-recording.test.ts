@@ -91,12 +91,15 @@ const REFUSED = 'filename must not contain illegal characters';
 const NOTHING_RECORDED =
   'nothing was recorded (stopped before the first audio or video sample); no file saved';
 
-/** A save Firefox refuses for every path that matches `refused`; `attempts` lists every path. */
-function refusingSave(refused: RegExp) {
+/**
+ * A save the browser refuses for every path that matches `refused`, with `message` (Firefox's by
+ * default); `attempts` lists every path.
+ */
+function refusingSave(refused: RegExp, message = REFUSED) {
   const attempts: string[] = [];
   const save: FinalizeDeps['save'] = async (_blob, path) => {
     attempts.push(path);
-    if (refused.test(path)) throw new Error(REFUSED);
+    if (refused.test(path)) throw new Error(message);
     return { downloadId: attempts.length, filename: `/dl/${path}` };
   };
   return { attempts, save };
@@ -343,7 +346,7 @@ describe('finalizeRecording', () => {
       filename: '/dl/zen-recorder/2026-09-02_10-00_recording (recovered).webm',
     });
     expect(d.warnings).toEqual([
-      `Firefox refused the file name zen-recorder/2026-09-02_10-00_Standup (recovered).webm (${REFUSED}); saving it as zen-recorder/2026-09-02_10-00_recording (recovered).webm`,
+      `the browser refused the file name zen-recorder/2026-09-02_10-00_Standup (recovered).webm (${REFUSED}); saving it as zen-recorder/2026-09-02_10-00_recording (recovered).webm`,
     ]);
     expect(await store.countChunks(meta.id)).toBe(0);
   });
@@ -421,6 +424,21 @@ describe('finalizeRecording', () => {
       expect(firefox.files()).toEqual(['/downloads/zen-recorder/2026-09-02_10-00_recording.webm']);
       expect(d.warnings).toHaveLength(1);
     });
+  });
+});
+
+describe("finalizeRecording on a name Chrome refuses, in Chrome's words", () => {
+  afterEach(async () => store.close());
+
+  it('saves under the dated fallback name', async () => {
+    await seed();
+    const { attempts, save } = refusingSave(/Standup/, 'Invalid filename');
+    const result = await finalizeRecording(deps({ save }))(meta.id, { recovered: false });
+    expect(attempts).toEqual([
+      'zen-recorder/2026-09-02_10-00_Standup.webm',
+      'zen-recorder/2026-09-02_10-00_recording.webm',
+    ]);
+    expect(result).toMatchObject({ status: 'saved' });
   });
 });
 

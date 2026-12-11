@@ -27,7 +27,7 @@ import {
   waitFor,
 } from './harness';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
-import { pressShortcut } from './press-shortcut';
+import { CAN_PRESS_SHORTCUTS, pressShortcut } from './press-shortcut';
 import { meetingUrl } from './targets';
 
 /** The Diagnostics line a refused Record writes. */
@@ -128,7 +128,8 @@ export async function scenarioRecordRefusedWithoutMeeting({
     console.log(`  page: ${JSON.stringify(shown)}`);
     if (shown.meetingCode !== null) problems.push(`the page names meeting ${shown.meetingCode}`);
     await checkOffers(page, problems);
-    await checkShortcut({ browser, page, since }, problems);
+    if (CAN_PRESS_SHORTCUTS) await checkShortcut({ browser, page, since }, problems);
+    else console.log('  the shortcut: skipped, the run cannot press it in this browser');
   } finally {
     await page.close();
   }

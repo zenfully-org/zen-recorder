@@ -88,7 +88,7 @@
   },
   "src/entrypoints/background.ts": {
     "main": {
-      "max-lines-per-function": 139
+      "max-lines-per-function": 132
     }
   },
   "src/entrypoints/popup/App.tsx": {
@@ -154,13 +154,7 @@
   },
   "src/lib/page/create-audio-tap.test.ts": {
     "arrow#1": {
-      "max-lines-per-function": 262
-    },
-    "arrow#1 > arrow#12": {
-      "prefer-specific-assertions": 1
-    },
-    "arrow#1 > arrow#16 > arrow#1": {
-      "prefer-specific-assertions": 1
+      "max-lines-per-function": 251
     },
     "arrow#1 > arrow#5": {
       "prefer-specific-assertions": 1
@@ -169,20 +163,6 @@
   "src/lib/page/create-audio-tap.ts": {
     "createAudioTap": {
       "max-lines-per-function": 106
-    }
-  },
-  "src/lib/page/create-byte-batcher.test.ts": {
-    "arrow#1 > arrow#1": {
-      "prefer-specific-assertions": 1
-    },
-    "arrow#1 > arrow#2": {
-      "prefer-specific-assertions": [1, 1]
-    },
-    "arrow#1 > arrow#4": {
-      "prefer-specific-assertions": [1, 1]
-    },
-    "arrow#1 > arrow#6": {
-      "prefer-specific-assertions": 1
     }
   },
   "src/lib/page/create-chunk-sender.test.ts": {
@@ -211,14 +191,14 @@
   },
   "src/lib/page/create-page-session.ts": {
     "createPageSession": {
-      "max-lines-per-function": 406,
-      "max-statements": 48
+      "max-lines-per-function": 396,
+      "max-statements": 46
     },
     "createPageSession > startNow": {
       "max-lines-per-function": 86
     },
     "file": {
-      "max-lines": 521
+      "max-lines": 493
     }
   },
   "src/lib/page/create-video-recorder.test.ts": {

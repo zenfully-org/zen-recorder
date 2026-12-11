@@ -1,8 +1,9 @@
 # The checks every change has to pass, one job per check on the pull request:
 # - Gate: lint and conventions, the quality gates (complexity, size, code smells, unused code and
 #   duplicated blocks against their baselines, no circular imports) with their report as an
-#   artifact, types, unit tests with 100 % coverage on src/lib, and the production build. One step
-#   per command, so a red run names the command that failed and stops there.
+#   artifact, types, unit tests with 100 % coverage on src/lib, and the production builds for
+#   Firefox and Chrome. One step per command, so a red run names the command that failed and stops
+#   there.
 # - Reproducible build: rebuilds the extension from its sources zip with the Node.js
 #   addons.mozilla.org's reviewers build with, and compares it with the XPI.
 # - E2E (meet), E2E (zoom), E2E (teams): the end-to-end scenarios in Firefox, against one meeting
@@ -17,7 +18,8 @@
 #   documentation or unit tests); on a release (release.yml calls this workflow), every night and
 #   when started by hand, all of them; on the push to main, none, since the merge queue tested
 #   that commit. A job left out still reports its check, every step
-#   skipped and the reason in its summary.
+#   skipped and the reason in its summary. Every night and by hand, the same scenarios also run in
+#   Chrome, in jobs named E2E (chrome, <service>, <k> of 6) that no required check counts.
 # - Windows (install, check, test): what a contributor runs on Windows itself; not required. It
 #   runs on pull requests, every night and by hand.
 #
@@ -170,6 +172,10 @@ jobs:
       # the project may not ship (the project is MIT: permissive licences or MPL-2.0 only), or
       # without a licence text, and otherwise writes LICENSE and THIRD-PARTY-NOTICES.md into the
       # extension.
+      - name: Chrome build (pnpm build:chrome)
+        id: build_chrome
+        run: pnpm build:chrome
+
       - name: Production build and licence check (pnpm build)
         id: build
         run: pnpm build
@@ -356,9 +362,12 @@ jobs:
   # The end-to-end scenarios (scripts/e2e/), as `pnpm test:e2e` runs them on a developer's machine:
   # the test build of the extension in a headless Firefox with fake media, one job per service so
   # the services run side by side and each check says which one failed. Zoom's jobs show the
-  # browser on a virtual display instead (see their run step).
+  # browser on a virtual display instead (see their run step). The same scenarios run in Chrome
+  # (Chrome for Testing, `E2E_BROWSER=chrome`) in jobs named `E2E (chrome, <service>, <k> of 6)`,
+  # every night and when CI is started by hand only: no required check counts them yet, and on a
+  # pull request they would make its required jobs wait for the free plan's 20 runners.
   e2e:
-    name: E2E (${{ matrix.provider }}, ${{ matrix.shard }} of 6)
+    name: E2E (${{ matrix.browser == 'chrome' && 'chrome, ' || '' }}${{ matrix.provider }}, ${{ matrix.shard }} of 6)
     needs: scope
     # Also when the scope job failed: then every service runs.
     if: ${{ !cancelled() }}
@@ -368,11 +377,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        browser: >-
+          ${{ fromJSON(github.workflow == 'CI'
+          && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["firefox", "chrome"]' || '["firefox"]') }}
         provider: [meet, zoom, teams]
         # Each job runs a sixth of the service's scenarios, by their time on CI
         # (scripts/e2e/shard-scenarios.ts).
         shard: [1, 2, 3, 4, 5, 6]
     env:
+      # The job's name in its artifacts and report: `<service>-<k>`, `chrome-<service>-<k>`.
+      TAG: ${{ matrix.browser == 'chrome' && 'chrome-' || '' }}${{ matrix.provider }}-${{ matrix.shard }}
+      # The job's display name, as `name:` above writes it.
+      LABEL: E2E (${{ matrix.browser == 'chrome' && 'chrome, ' || '' }}${{ matrix.provider }}, ${{ matrix.shard }} of 6)
       # Where the private audio server puts its socket. Runners set no XDG_RUNTIME_DIR, and the
       # audio script's fallback, /run/user/<uid>, does not exist there.
       XDG_RUNTIME_DIR: /tmp/xdg-runtime
@@ -464,7 +481,7 @@ jobs:
         id: packages_save
         if: >-
           env.IN_SCOPE == 'true' && steps.packages_cache.outputs.cache-hit != 'true'
-          && matrix.shard == 1 && github.event_name != 'merge_group'
+          && matrix.shard == 1 && matrix.browser == 'firefox' && github.event_name != 'merge_group'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
@@ -475,14 +492,14 @@ jobs:
       # The latest Firefox release, the one `pnpm setup:firefox` downloads, keys the cached copy.
       - name: Firefox's latest version
         id: firefox_version
-        if: env.IN_SCOPE == 'true'
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'firefox'
         run: |
           version="$(pnpm --silent setup:firefox --latest-version)"
           echo "version=$version" >>"$GITHUB_OUTPUT"
 
       - name: Restore Firefox from the cache
         id: firefox_cache
-        if: env.IN_SCOPE == 'true'
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'firefox'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .tools/firefox
@@ -491,10 +508,34 @@ jobs:
       # Downloads it when the cache had no copy; otherwise prints the cached copy's version.
       - name: Firefox (pnpm setup:firefox)
         id: firefox
-        if: env.IN_SCOPE == 'true'
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'firefox'
         run: pnpm setup:firefox
 
-      # Firefox runs its audio graph only when it can open an audio output, and the runner has
+      # The Chrome for Testing this Puppeteer pins, which the lockfile names.
+      - name: Restore Chrome for Testing from the cache
+        id: chrome_cache
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/puppeteer
+          key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      # Downloads it when the cache had no copy; otherwise says it is there.
+      - name: Chrome for Testing (pnpm setup:chrome)
+        id: chrome
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
+        run: pnpm setup:chrome
+
+      # Chrome's sandbox makes a user namespace, which Ubuntu 24.04's AppArmor refuses unprivileged
+      # processes (kernel.apparmor_restrict_unprivileged_userns), and Chrome for Testing has no
+      # setuid helper to fall back on: Chrome closed at launch ("Target closed"). The runner allows
+      # it again, and the sandbox stays on, as for the people who install the extension.
+      - name: Let Chrome's sandbox make its user namespace
+        id: chrome_sandbox
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # The browser runs its audio graph only when it can open an audio output, and the runner has
       # none: a private PulseAudio server with a silent output, which the run finds by itself.
       - name: Audio output (scripts/test-audio.sh)
         id: audio
@@ -509,7 +550,7 @@ jobs:
       # for 10 s on a snapshot of the worker's 2D canvas, a deadlock the client's WebGL never meets.
       # So Zoom's run shows the browser on a virtual display, where Firefox has WebGL (Mesa's
       # llvmpipe).
-      - name: End-to-end scenarios on the fake ${{ matrix.provider }} page, shard ${{ matrix.shard }} of 6 (pnpm test:e2e)
+      - name: End-to-end scenarios on the fake ${{ matrix.provider }} page in ${{ matrix.browser }}, shard ${{ matrix.shard }} of 6 (pnpm test:e2e)
         id: e2e
         if: env.IN_SCOPE == 'true'
         run: |
@@ -517,7 +558,8 @@ jobs:
           if [ "${{ matrix.provider }}" = zoom ]; then
             display=(xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" env E2E_HEADLESS=0)
           fi
-          "${display[@]}" env E2E_PROVIDERS=${{ matrix.provider }} E2E_SHARD=${{ matrix.shard }}/6 pnpm test:e2e
+          "${display[@]}" env E2E_BROWSER=${{ matrix.browser }} E2E_PROVIDERS=${{ matrix.provider }} \
+            E2E_SHARD=${{ matrix.shard }}/6 pnpm test:e2e
 
       # The saved recordings and the extension's Diagnostics log, for whoever looks into it.
       - name: Upload what the failed run left
@@ -525,7 +567,7 @@ jobs:
         if: ${{ failure() && steps.e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: e2e-${{ matrix.provider }}-${{ matrix.shard }}
+          name: e2e-${{ env.TAG }}
           path: .e2e/
           include-hidden-files: true
           if-no-files-found: warn
@@ -537,16 +579,16 @@ jobs:
         env:
           STEPS: ${{ toJSON(steps) }}
           JOB_STATUS: ${{ job.status }}
-          ARTIFACT: ${{ steps.e2e_upload.outcome == 'success' && format('e2e-{0}-{1}', matrix.provider, matrix.shard) || '' }}
+          ARTIFACT: ${{ steps.e2e_upload.outcome == 'success' && format('e2e-{0}', env.TAG) || '' }}
         run: >-
-          pnpm exec tsx scripts/ci/write-report.ts --job "e2e-${{ matrix.provider }}-${{ matrix.shard }}"
-          --name "E2E (${{ matrix.provider }}, ${{ matrix.shard }} of 6)" ${ARTIFACT:+--artifact "$ARTIFACT"}
+          pnpm exec tsx scripts/ci/write-report.ts --job "e2e-$TAG"
+          --name "$LABEL" ${ARTIFACT:+--artifact "$ARTIFACT"}
 
       - name: Upload the report
         if: ${{ always() && env.IN_SCOPE == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: ci-report-e2e-${{ matrix.provider }}-${{ matrix.shard }}
+          name: ci-report-e2e-${{ env.TAG }}
           path: ${{ runner.temp }}/ci-report/report/
           if-no-files-found: warn
           retention-days: 14

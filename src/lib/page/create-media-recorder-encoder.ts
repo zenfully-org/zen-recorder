@@ -2,14 +2,12 @@
  * Encoder abstraction over MediaRecorder (Opus in WebM). A WebCodecs + Mediabunny encoder can
  * later implement the same interface for seekable, streaming output.
  */
+
 import { createAudioFileClock } from '@/lib/page/create-audio-file-clock';
 import { pickMimeType } from '@/lib/page/pick-mime-type';
+import type { ChunkData, ChunkPayload } from '@/lib/types';
 
-export interface EncodedChunk {
-  seq: number;
-  blob: Blob;
-  timestampMs: number;
-}
+export type EncodedChunk = { seq: number; timestampMs: number } & ChunkData;
 
 export interface EncoderOptions {
   audioBitsPerSecond: number;
@@ -40,9 +38,21 @@ export interface MediaRecorderEncoderDeps {
   now: () => number;
   /** The clock of the audio graph the recorder is fed from, in seconds (the mixer's context). */
   audioClock: () => number;
+  /**
+   * A chunk's bytes as the recorder's Blob (the default) or read into a `Uint8Array`
+   * (`ChunkPayload`): read in the order the recorder gave them, and `stop` waits for the last.
+   * Bytes that could not be read or handed over end what the recording hands over: the chunks
+   * concatenate into the file, and a missing one would leave a hole in it, or a file without its
+   * header when it is the first. `onError` hears of it once, and the session restarts the
+   * recording.
+   */
+  payload?: ChunkPayload;
   onChunk: (chunk: EncodedChunk) => void;
   onError: (error: Error) => void;
 }
+
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
 
 export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Encoder {
   const preferred = pickMimeType((t) => deps.MediaRecorder.isTypeSupported(t));
@@ -50,6 +60,10 @@ export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Enco
   let seq = 0;
   let startedAt = 0;
   let stopped: Promise<void> | null = null;
+  /** The chunks still being read into bytes, in order (`payload: 'bytes'`). */
+  let reading: Promise<void> = Promise.resolve();
+  /** A chunk's bytes could not be read or handed over: nothing after it is (`payload: 'bytes'`). */
+  let broken = false;
   const clock = createAudioFileClock(deps.audioClock);
 
   return {
@@ -67,17 +81,26 @@ export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Enco
       startedAt = deps.now();
       instance.addEventListener('dataavailable', (event) => {
         if (event.data.size === 0) return;
-        deps.onChunk({
-          seq: seq++,
-          blob: event.data,
-          timestampMs: Math.round(deps.now() - startedAt),
-        });
+        const header = { seq: seq++, timestampMs: Math.round(deps.now() - startedAt) };
+        if (deps.payload !== 'bytes') {
+          deps.onChunk({ ...header, blob: event.data });
+          return;
+        }
+        const blob = event.data;
+        reading = reading
+          .then(async () => {
+            if (broken) return;
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            deps.onChunk({ ...header, bytes });
+          })
+          .catch((error: unknown) => {
+            broken = true;
+            deps.onError(asError(error));
+          });
       });
       instance.addEventListener('error', (event) => {
         const error: unknown = 'error' in event ? event.error : undefined;
-        deps.onError(
-          error instanceof Error ? error : new Error(String(error ?? 'MediaRecorder error')),
-        );
+        deps.onError(asError(error ?? 'MediaRecorder error'));
       });
       instance.start(options.timesliceMs);
       clock.start();
@@ -96,11 +119,12 @@ export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Enco
       const instance = recorder;
       if (!instance) return Promise.resolve();
       clock.stop();
+      // The recorder's last data comes before its stop, so the chunks read by then include it.
       stopped ??= new Promise<void>((resolve) => {
         instance.addEventListener('stop', () => resolve(), { once: true });
         if (instance.state === 'inactive') resolve();
         else instance.stop();
-      });
+      }).then(() => reading);
       return stopped;
     },
     flush() {

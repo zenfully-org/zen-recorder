@@ -103,7 +103,7 @@ describe('createPageSession', () => {
     const chunks = sent
       .filter((m) => m.type === 'chunk')
       .flatMap((m) => parseChunkMessage(m.data) ?? []);
-    expect(chunks.map((c) => [c.seq, c.blob.size, c.timestampMs])).toEqual([
+    expect(chunks.map((c) => [c.seq, 'blob' in c && c.blob.size, c.timestampMs])).toEqual([
       [0, 10, 3000],
       [1, 20, 6000],
     ]);

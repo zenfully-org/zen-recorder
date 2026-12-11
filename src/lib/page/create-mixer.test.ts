@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeAudioContext } from '@/test/fakes/create-fake-audio-context';
 import { createFakeMediaStreamTrack } from '@/test/fakes/create-fake-media-stream-track';
-import { createMixer } from './create-mixer';
+import { createMixer, type MixerSink } from './create-mixer';
 
 function setup(ctxOptions: Parameters<typeof createFakeAudioContext>[0] = {}, mixerOptions = {}) {
   const ctx = createFakeAudioContext(ctxOptions);
@@ -157,5 +157,75 @@ describe('createMixer, the time its stream has carried', () => {
     const { ctx, mixer } = setup();
     ctx.suspendByPolicy();
     expect(mixer.streamTime()).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('createMixer with a muted sink per track (a browser whose Web Audio hears a remote track only then)', () => {
+  function createSinks(play: () => Promise<void> = () => Promise.resolve()) {
+    const made: (MixerSink & { playing: boolean })[] = [];
+    const createSink = (): MixerSink => {
+      const sink: MixerSink & { playing: boolean } = {
+        muted: false,
+        srcObject: null,
+        playing: false,
+        play: () => {
+          sink.playing = true;
+          return play();
+        },
+        pause: () => {
+          sink.playing = false;
+        },
+      };
+      made.push(sink);
+      return sink;
+    };
+    return { made, createSink };
+  }
+
+  it('plays each mixed track on a muted sink of its own', () => {
+    const sinks = createSinks();
+    const { ctx, mixer } = setup({}, { createSink: sinks.createSink });
+
+    mixer.addTrack(createFakeMediaStreamTrack({ kind: 'audio' }));
+
+    expect(sinks.made).toHaveLength(1);
+    expect(sinks.made[0]).toMatchObject({ muted: true, playing: true });
+    // The very stream the graph takes the track from.
+    expect(sinks.made[0]?.srcObject).toBe(ctx.sources[0]?.mediaStream);
+  });
+
+  it('stops and empties the sink when its track leaves the mix, and every sink on close', async () => {
+    const sinks = createSinks();
+    const { mixer } = setup({}, { createSink: sinks.createSink });
+    const first = createFakeMediaStreamTrack({ kind: 'audio' });
+    const second = createFakeMediaStreamTrack({ kind: 'audio' });
+    mixer.addTrack(first);
+    mixer.addTrack(second);
+
+    mixer.removeTrack(first);
+    expect(sinks.made[0]).toMatchObject({ playing: false, srcObject: null });
+    expect(sinks.made[1]).toMatchObject({ playing: true });
+
+    await mixer.close();
+    expect(sinks.made[1]).toMatchObject({ playing: false, srcObject: null });
+  });
+
+  it('mixes the track even when its sink refuses to play', async () => {
+    const sinks = createSinks(() => Promise.reject(new Error('NotAllowedError')));
+    const { mixer } = setup({}, { createSink: sinks.createSink });
+
+    mixer.addTrack(createFakeMediaStreamTrack({ kind: 'audio' }));
+    await Promise.resolve();
+
+    expect(mixer.trackCount()).toBe(1);
+  });
+
+  it('makes no sink without the option', () => {
+    const sinks = createSinks();
+    const { mixer } = setup();
+
+    mixer.addTrack(createFakeMediaStreamTrack({ kind: 'audio' }));
+
+    expect(sinks.made).toEqual([]);
   });
 });

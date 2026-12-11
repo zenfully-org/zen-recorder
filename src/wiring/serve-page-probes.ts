@@ -1,0 +1,192 @@
+/**
+ * Test builds only: the extension's own pages (the popup's and the Options page) answer the
+ * background's page probes (`create-popup-probes.ts`) by running them against their own window.
+ * The test browser may not open or drive these pages, and a Chrome service worker cannot reach
+ * their windows either (it has no `extension.getViews`), so the background opens the page in a
+ * tab and asks it with `runtime.sendMessage`. A probe clicks with `element.click()` and reads the
+ * DOM. React handles such a click, but it is not the person's input: the page has no user
+ * activation, so the browser refuses it a clipboard write or a permission request, as it does once
+ * a real click's activation has expired. The page calls it behind
+ * `import.meta.env.WXT_E2E === '1'`, so a release build leaves it out. Covered by the e2e run.
+ */
+import { z } from 'zod';
+import { browser } from '#imports';
+
+/** Calls `read` every 250 ms until it returns something, at most `attempts` times. */
+async function poll<T>(read: () => T | null, attempts: number): Promise<T | null> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const value = read();
+    if (value !== null) return value;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return null;
+}
+
+const textOf = (element: Element | null | undefined): string => element?.textContent?.trim() ?? '';
+
+/** What a rejection says. */
+const describeReason = (reason: unknown): string =>
+  typeof reason === 'object' && reason !== null && 'message' in reason
+    ? String(reason.message)
+    : String(reason);
+
+/** Collects what the page leaves unhandled from now on. */
+function watchRejections(view: Window): string[] {
+  const unhandled: string[] = [];
+  view.addEventListener('unhandledrejection', (event) => {
+    unhandled.push(describeReason(event.reason));
+  });
+  return unhandled;
+}
+
+/** The meeting tabs' cards: the first section's `<div>` children, in the background's tab order. */
+const tabCards = (view: Window): Element[] =>
+  Array.from(view.document.querySelectorAll('main > section:first-of-type > div'));
+
+/**
+ * Clicks `label` in the newest recording's row (or nothing, with null), and returns the row's
+ * text, its buttons and the failure the row shows within 3 s of the click, or an empty one.
+ */
+async function pressRecordingButton(view: Window, label: string | null): Promise<unknown> {
+  const row = await poll(() => view.document.querySelector('li'), 40);
+  if (!row) return { error: 'the popup listed no recording' };
+  const text = row.textContent ?? '';
+  const buttons = Array.from(row.querySelectorAll('button'));
+  const button = buttons.find((candidate) => textOf(candidate) === label);
+  button?.click();
+  const failure = button
+    ? await poll(() => textOf(row.querySelector('[role="alert"]')) || null, 12)
+    : null;
+  return { text, buttons: buttons.map(textOf), failure: failure ?? '' };
+}
+
+/** Each card's text once the popup shows one. */
+async function readCards(view: Window): Promise<unknown> {
+  const cards = await poll(() => {
+    const found = Array.from(view.document.querySelectorAll('[data-slot="card"]'));
+    return found.length > 0 ? found.map((card) => card.textContent ?? '') : null;
+  }, 40);
+  return { cards: cards ?? [] };
+}
+
+/** Presses Grant access in the banner, and returns what the banner says within 3 s. */
+async function pressGrantAccess(view: Window): Promise<unknown> {
+  const button = await poll(
+    () =>
+      Array.from(view.document.querySelectorAll('button')).find(
+        (candidate) => textOf(candidate) === 'Grant access',
+      ) ?? null,
+    40,
+  );
+  if (!button) return { error: 'the popup shows no Grant access' };
+  const unhandled = watchRejections(view);
+  const banner = button.parentElement;
+  button.click();
+  const failure = await poll(() => textOf(banner?.querySelector('[role="alert"]')) || null, 12);
+  return { failure: failure ?? '', rejections: unhandled };
+}
+
+/** The lines of the Options page's footer, once the page shows its title. */
+async function readFooter(view: Window): Promise<unknown> {
+  const footer = await poll(
+    () => (view.document.querySelector('main h1') ? view.document.querySelector('footer') : null),
+    40,
+  );
+  return { footer: footer ? Array.from(footer.children, (line) => line.textContent ?? '') : null };
+}
+
+/**
+ * Once the popup shows a card for every meeting tab, stops its refresh timers, so its cards stay
+ * as they were: a click on one then comes before the next refresh would. From then on, `seen`
+ * holds the rejections the popup leaves unhandled.
+ */
+async function freezePopup(
+  view: Window,
+  count: number,
+  seen: { rejections: string[] },
+): Promise<unknown> {
+  const shown = await poll(() => (tabCards(view).length === count ? true : null), 40);
+  if (!shown) return { error: 'the popup showed no card for every meeting tab' };
+  const last = view.setTimeout(() => undefined, 0);
+  for (let id = 1; id <= last; id++) view.clearInterval(id);
+  seen.rejections = watchRejections(view);
+  return { cards: count };
+}
+
+/** Presses the button of the frozen popup's card `index`, and reads the failure it shows. */
+async function pressTabCard(view: Window, index: number, rejections: string[]): Promise<unknown> {
+  const button = tabCards(view)[index]?.querySelector('button');
+  if (!button) return { error: 'the lost tab has no card with a button' };
+  button.click();
+  const failure = await poll(
+    () =>
+      textOf(view.document.querySelector('main > section:first-of-type > [role="alert"]')) || null,
+    12,
+  );
+  return { button: textOf(button), failure: failure ?? '', rejections };
+}
+
+/** Presses the popup's Diagnostics button, and reads what it says then. */
+async function pressDiagnostics(view: Window, rejections: string[]): Promise<unknown> {
+  const header = view.document.querySelector('header');
+  const button = Array.from(header?.querySelectorAll('button') ?? []).find(
+    (candidate) => textOf(candidate) === 'Diagnostics',
+  );
+  if (!button) return { error: 'the popup has no Diagnostics button' };
+  button.click();
+  const failure = await poll(
+    () =>
+      textOf(button) === 'Copied'
+        ? ''
+        : textOf(view.document.querySelector('main > [role="alert"]')) || null,
+    12,
+  );
+  return { label: textOf(button), failure: failure ?? '', rejections };
+}
+
+/** Answers the page probes of the background's popup probes, in the page `view`. */
+export function servePageProbes(view: Window): void {
+  // Built here, not when the module loads: nothing of this module runs in a build that never
+  // calls it, so the bundler can leave all of it out.
+  const requestSchema = z.discriminatedUnion('pageProbe', [
+    z.object({ pageProbe: z.literal('cards') }),
+    z.object({ pageProbe: z.literal('recording-row'), label: z.string().nullable() }),
+    z.object({ pageProbe: z.literal('grant-access') }),
+    z.object({ pageProbe: z.literal('freeze'), count: z.number().int().positive() }),
+    z.object({ pageProbe: z.literal('press-card'), index: z.number().int().nonnegative() }),
+    z.object({ pageProbe: z.literal('press-diagnostics') }),
+    z.object({ pageProbe: z.literal('footer') }),
+  ]);
+  const messageSchema = z.object({ page: z.string(), probe: requestSchema });
+  const seen: { rejections: string[] } = { rejections: [] };
+
+  const run = async (request: z.infer<typeof requestSchema>): Promise<unknown> => {
+    switch (request.pageProbe) {
+      case 'cards':
+        return readCards(view);
+      case 'recording-row':
+        return pressRecordingButton(view, request.label);
+      case 'grant-access':
+        return pressGrantAccess(view);
+      case 'footer':
+        return readFooter(view);
+      case 'freeze':
+        return freezePopup(view, request.count, seen);
+      case 'press-card':
+        return pressTabCard(view, request.index, seen.rejections);
+      case 'press-diagnostics':
+        return pressDiagnostics(view, seen.rejections);
+    }
+  };
+
+  browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+    const parsed = messageSchema.safeParse(message);
+    if (!parsed.success || !view.location.pathname.endsWith(`/${parsed.data.page}.html`)) {
+      return undefined;
+    }
+    void run(parsed.data.probe)
+      .catch((error: unknown) => ({ error: describeReason(error) }))
+      .then(sendResponse);
+    return true;
+  });
+}

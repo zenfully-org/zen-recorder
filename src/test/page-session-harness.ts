@@ -7,7 +7,7 @@
 import { vi } from 'vitest';
 import { z } from 'zod';
 import type { EncodedChunk } from '@/lib/page/create-media-recorder-encoder';
-import { createMixer } from '@/lib/page/create-mixer';
+import { createMixer, type MixerSink } from '@/lib/page/create-mixer';
 import { createPageMessenger } from '@/lib/page/create-page-messenger';
 import { createPageSession, type PageSessionDeps } from '@/lib/page/create-page-session';
 import { parsePageLog } from '@/lib/protocol/parse-page-log';
@@ -57,6 +57,10 @@ export interface SessionOptions {
   backlogLimitBytes?: number;
   /** What the browser's autoplay policy says about audio contexts (default: allowed). */
   autoplay?: string;
+  /** The chunk payload the platform asks for (Chrome: bytes). */
+  chunkPayload?: 'bytes';
+  /** The element a remote track plays on, for a platform that needs one (Chrome). */
+  createSink?: () => MixerSink;
 }
 
 /** Meet's in-call UI (leave/captions/chat symbols) is what tells the recorder the user is admitted. */
@@ -249,6 +253,8 @@ export function setupPageSession(options: SessionOptions = {}) {
     ...(options.backlogLimitBytes === undefined
       ? {}
       : { backlogLimitBytes: () => options.backlogLimitBytes ?? 0 }),
+    ...(options.chunkPayload ? { chunkPayload: options.chunkPayload } : {}),
+    ...(options.createSink ? { createSink: options.createSink } : {}),
     ...(options.defaultFactories
       ? {}
       : {

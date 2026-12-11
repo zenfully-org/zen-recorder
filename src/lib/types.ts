@@ -522,13 +522,22 @@ export interface RecordingStartedInfo {
   gapMs?: number;
 }
 
-export interface ChunkMessage {
+/**
+ * What a chunk holds: a Blob, or its bytes. A page hands its bridge bytes where the bridge posts
+ * them on a port that carries JSON only (Chrome's): it must write them as text at once, even in
+ * `pagehide`, and a Blob can only be read later. A page of an earlier build sends Blobs.
+ */
+export type ChunkData = { blob: Blob } | { bytes: Uint8Array<ArrayBuffer> };
+
+/** Which of the two a page's recorder hands over (`ChunkData`). */
+export type ChunkPayload = 'blob' | 'bytes';
+
+export type ChunkMessage = {
   recordingId: string;
   seq: number;
-  blob: Blob;
   /** Milliseconds since the recording started when this chunk was emitted. */
   timestampMs: number;
-}
+} & ChunkData;
 
 export interface RecordingEndedInfo {
   recordingId: string;

@@ -33,7 +33,7 @@ const REFUSED_TITLE = 'Dev 👨\u200D💻 sync \u200Fשלום\u200F';
 /** The same title in a file name: the joiner and the marks dropped, the emoji kept. */
 const REFUSED_TITLE_SAVED = 'Dev 👨💻 sync שלום';
 
-const FALLBACK_NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}_recording(?:\(\d+\))?\.webm$/;
+const FALLBACK_NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}_recording(?: ?\(\d+\))?\.webm$/;
 
 /** Stops the page's recording `id`, waits until it is finalized and prints what it left. */
 async function stopAndCollect(page: Page, id: string, before: ReadonlySet<string>) {
@@ -102,8 +102,8 @@ export async function scenarioRefusedFileName({ browser, target }: ScenarioConte
     if (!FALLBACK_NAME_RE.test(second.names[0] ?? '')) {
       throw new Error(`not the fallback name: ${JSON.stringify(second.names[0])}`);
     }
-    if (!second.lines.some((line) => line.includes('Firefox refused the file name'))) {
-      throw new Error('no "Firefox refused the file name" line in Diagnostics');
+    if (!second.lines.some((line) => line.includes('the browser refused the file name'))) {
+      throw new Error('no "the browser refused the file name" line in Diagnostics');
     }
   } finally {
     await probe(page, 'settings:video-on');

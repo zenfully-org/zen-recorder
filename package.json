@@ -20,8 +20,10 @@
   "scripts": {
     "dev": "wxt -b firefox --mv3",
     "build": "wxt build -b firefox --mv3",
+    "build:chrome": "wxt build -b chrome --mv3",
     "build:e2e": "tsx scripts/build-e2e.ts",
     "zip": "wxt zip -b firefox --mv3",
+    "zip:chrome": "wxt zip -b chrome --mv3",
     "changelog": "tsx scripts/changelog.ts",
     "compile": "tsc --noEmit",
     "check": "pnpm check:lint && pnpm check:quality",
@@ -44,6 +46,7 @@
     "bench:primitives": "tsx scripts/bench-primitives.ts",
     "browser-lock": "tsx scripts/browser-lock.ts",
     "fixture": "tsx scripts/fixture-server.ts",
+    "setup:chrome": "puppeteer browsers install chrome",
     "setup:firefox": "tsx scripts/setup-firefox.ts",
     "open:build": "tsx scripts/open-build.ts",
     "notes:schema": "tsx scripts/generate-notes-schema.ts",

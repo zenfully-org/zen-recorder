@@ -35,6 +35,24 @@ describe('createBridgeLink', () => {
     vi.useRealTimers();
   });
 
+  it("hands the recorder its port in the event its maker builds (Chrome's ports), and pairs", async () => {
+    const page = createPageLink(win, NS);
+    const made: string[] = [];
+    const bridge = createBridgeLink(win, NS, channels().create, {
+      connectEvent: (type, port) => {
+        made.push(type);
+        return Object.assign(new Event(type, { cancelable: true }), { ports: [port] });
+      },
+    });
+    const heardByPage = heardBy(page.link);
+    bridge.link.post({ configure: true });
+    await vi.runAllTimersAsync();
+
+    expect(made).toEqual([`${NS}:connect`]);
+    expect(bridge.paired()).toBe(true);
+    expect(heardByPage).toEqual([{ configure: true }]);
+  });
+
   it('connects at once to a recorder that is there, and talks over the port both ways', async () => {
     const page = createPageLink(win, NS);
     const bridge = createBridgeLink(win, NS, channels().create);
@@ -79,6 +97,23 @@ describe('createBridgeLink', () => {
     await vi.runAllTimersAsync();
     expect(intruder.port2.isClosed()).toBe(true);
     expect(heardByBridge).toEqual([{ chunk: 1 }]);
+  });
+
+  // Chrome keeps an old bridge's script running after an update, without its extension: had it
+  // answered, the recorder would have kept it and closed the port of the bridge that replaced it.
+  it('answers no check once its extension is gone, so the bridge that replaced it takes the page', async () => {
+    const page = createPageLink(win, NS);
+    let alive = true;
+    const old = createBridgeLink(win, NS, channels().create, { alive: () => alive });
+    const heardByOld = heardBy(old.link);
+    alive = false;
+    const next = createBridgeLink(win, NS, channels().create);
+    const heardByNext = heardBy(next.link);
+    await vi.advanceTimersByTimeAsync(LIVENESS_CHECK_MS * 2);
+    page.link.post({ chunk: 1 });
+    await vi.runAllTimersAsync();
+    expect(heardByNext).toEqual([{ chunk: 1 }]);
+    expect(heardByOld).toEqual([]);
   });
 
   it("delivers notices to the recorder's listeners and hears the recorder's, in the sender's task", () => {

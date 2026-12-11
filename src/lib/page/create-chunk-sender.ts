@@ -13,6 +13,7 @@
  * the extension takes them): `pendingElsewhere` counts them toward the same limit.
  */
 import { createAckedSender, type Delivery } from '@/lib/page/create-acked-sender';
+import { chunkByteLength } from '@/lib/protocol/chunk-byte-length';
 import type { ChunkMessage, RecordingEndedInfo } from '@/lib/types';
 
 /**
@@ -91,7 +92,7 @@ export function createChunkSender(options: ChunkSenderOptions): ChunkSender {
         send: () => options.send(chunk),
         acked: () => {
           queue.shift();
-          pendingBytes -= chunk.blob.size;
+          pendingBytes -= chunkByteLength(chunk);
           delivered++;
           options.onDelivered?.(chunk);
         },
@@ -113,7 +114,7 @@ export function createChunkSender(options: ChunkSenderOptions): ChunkSender {
     enqueue(chunk) {
       const oldest = queue[0] ?? chunk;
       queue.push(chunk);
-      pendingBytes += chunk.blob.size;
+      pendingBytes += chunkByteLength(chunk);
       if (!full) {
         const elsewhereBytes = pendingElsewhere();
         if (pendingBytes + elsewhereBytes > limitBytes) {

@@ -65,6 +65,12 @@
     <pre id="log"></pre>
     <iframe id="peer" src="/fake-peer.html" title="remote peer"></iframe>
     <script>
+      // The fake microphone plays a steady 1 kHz tone the scenarios measure. A browser's noise
+      // suppression takes a steady tone away (Chrome's from -36 to -47 dBFS within 3 s), as Zoom's
+      // does on the far side, so the page asks for the microphone without processing.
+      const RAW_MICROPHONE = {
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      };
       const SELF_NAME = 'Zen Recorder guest';
       const REMOTE_NAME = 'Ana Silva';
       const LOBBY_MS = 1500;
@@ -375,7 +381,7 @@
 
       /** Teams asks for camera + microphone once when the pre-join screen opens and stops both. */
       async function permissionProbe() {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia(RAW_MICROPHONE);
         for (const track of stream.getTracks()) track.stop();
         log('permission probe done');
       }
@@ -401,7 +407,7 @@
       async function start() {
         if (state.pc) return;
         show('connecting');
-        const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const micStream = await navigator.mediaDevices.getUserMedia(RAW_MICROPHONE);
         [state.micTrack] = micStream.getAudioTracks();
         state.senderTrack = state.micTrack.clone();
         log('mic acquired:', state.micTrack.label || '(no label)');
@@ -547,7 +553,7 @@
        * event, and the call's own microphone stays open.
        */
       async function micTest(holdMs = 2000) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia(RAW_MICROPHONE);
         log('mic test: second microphone opened');
         await new Promise((resolve) => setTimeout(resolve, holdMs));
         for (const track of stream.getTracks()) track.stop();

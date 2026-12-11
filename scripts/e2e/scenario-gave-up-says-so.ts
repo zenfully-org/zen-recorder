@@ -11,7 +11,7 @@
  */
 import type { Page } from 'puppeteer';
 import { z } from 'zod';
-import { describeBadgeCut } from './describe-badge-cut';
+import { describeBadgeCut, describeDrawn } from './describe-badge-cut';
 import {
   currentRecordingId,
   failLastMediaRecorder,
@@ -128,9 +128,7 @@ export async function scenarioGaveUpSaysSo({ browser, target }: ScenarioContext)
       },
       POPUP_WAIT_MS,
     ).catch(() => readBadge(page));
-    console.log(
-      `  badge: "${badge.text}", title "${badge.title}", drawn "${badge.drawn.text}" ${badge.drawn.scrollWidth} px in ${badge.drawn.clientWidth} px`,
-    );
+    console.log(`  badge: "${badge.text}", title "${badge.title}", ${describeDrawn(badge.drawn)}`);
     if (badge.text !== '!' || !badge.title.startsWith(BADGE_TITLE)) {
       problems.push(`the badge shows "${badge.text}", title "${badge.title}"`);
     }

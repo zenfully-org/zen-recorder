@@ -115,7 +115,12 @@ export function createPageLink<T>(win: PageLinkWindow<T>, namespace: string): Pa
   const onConnect = (event: Event): void => {
     event.preventDefault();
     event.stopImmediatePropagation();
-    const port = parseMessagePort(Reflect.get(event, 'detail'));
+    // In the detail (Firefox, and every bridge of an earlier build), or in a `MessageEvent`'s
+    // ports (Chrome, which carries no port from the content script's world in a detail).
+    const ports: unknown = Reflect.get(event, 'ports');
+    const port =
+      parseMessagePort(Reflect.get(event, 'detail')) ??
+      parseMessagePort(Array.isArray(ports) ? ports[0] : undefined);
     if (!port) return;
     if (!current) adopt(port);
     else if (cancelCheck) port.close();

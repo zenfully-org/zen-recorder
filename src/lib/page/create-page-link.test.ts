@@ -183,3 +183,46 @@ describe('createPageLink', () => {
     page.dispose();
   });
 });
+
+describe('createPageLink with a port among the connect event ports (Chrome)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("pairs with a bridge that hands its port in the event's ports (Chrome), not its detail", async () => {
+    const win = createFakeWindow();
+    const page = createPageLink(win, NS);
+    const heardByPage: unknown[] = [];
+    page.link.listen((data) => heardByPage.push(data));
+    const channel = createFakeMessageChannel();
+    const accepted = !win.dispatchEvent(
+      Object.assign(new Event(CONNECT, { cancelable: true }), { ports: [channel.port2] }),
+    );
+    const heardByBridge = hear(channel.port1);
+
+    page.link.post({ n: 1 });
+    channel.port1.postMessage({ n: 2 });
+    await vi.runAllTimersAsync();
+
+    expect(accepted).toBe(true);
+    expect(heardByBridge).toEqual([{ n: 1 }]);
+    expect(heardByPage).toEqual([{ n: 2 }]);
+  });
+
+  it('stays unpaired after a connect that carries no port, and pairs with the next bridge', async () => {
+    const win = createFakeWindow();
+    const page = createPageLink(win, NS);
+    win.dispatchEvent(Object.assign(new Event(CONNECT, { cancelable: true }), { ports: [] }));
+    win.dispatchEvent(new CustomEvent(CONNECT, { detail: null, cancelable: true }));
+    const bridge = connect(win);
+    const heardByBridge = hear(bridge.port1);
+
+    page.link.post({ n: 1 });
+    await vi.runAllTimersAsync();
+
+    expect(heardByBridge).toEqual([{ n: 1 }]);
+  });
+});

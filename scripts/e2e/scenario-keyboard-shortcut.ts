@@ -23,7 +23,7 @@ import {
   waitForNewRecording,
 } from './harness';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
-import { pressShortcut } from './press-shortcut';
+import { CAN_PRESS_SHORTCUTS, pressShortcut } from './press-shortcut';
 import { meetingUrl } from './targets';
 
 const tabsSchema = z.object({ tabs: z.array(z.object({ tabId: z.number() })) });
@@ -37,6 +37,10 @@ export async function scenarioKeyboardShortcut({
   console.log(
     `▶ ${target.id} scenario 58: ${shortcut} in the meeting tab → recording starts; again → it stops and the file is saved`,
   );
+  if (!CAN_PRESS_SHORTCUTS) {
+    console.log("  skipped: the run cannot press an extension's shortcut in this browser");
+    return;
+  }
   const before = new Set(await listWebm());
   const page = await openMeeting(browser, meetingUrl(target));
   await page.bringToFront();

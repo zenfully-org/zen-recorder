@@ -121,7 +121,7 @@ export async function scenarioWorkletFromExtension({
   for (const leak of observed.leaks) console.log(`  leak: ${leak}`);
   expectEqual(observed.leaks.length, 0, "places the page can read that name the extension's id");
   const reports = (await cspReports(since)).filter((report) =>
-    `${report.blockedUri} ${report.sample}`.includes('moz-extension'),
+    /(moz|chrome)-extension/.test(`${report.blockedUri} ${report.sample}`),
   );
   expectEqual(reports.length, 0, "CSP reports that name the extension's id");
   await page.close();

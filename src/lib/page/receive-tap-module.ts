@@ -2,7 +2,8 @@
  * The page recorder's side of `offerTapModule`: at document_start it asks the bridge for the URL
  * of the audio tap's worklet file and takes the first offer that names that file in the extension,
  * cancelling the offer so the bridge knows it arrived. The offer crossed from the other world, so
- * it is checked: a `moz-extension:` URL of this build's worklet file, nothing else.
+ * it is checked: a URL of this build's worklet file at the extension's own scheme (`moz-extension:`
+ * and a UUID in Firefox, `chrome-extension:` and a 32-letter id in Chrome), nothing else.
  */
 import { z } from 'zod';
 
@@ -14,14 +15,18 @@ export interface TapModuleListenerWindow {
   CustomEvent: typeof CustomEvent;
 }
 
+/** The host part of an extension address, at each scheme. */
+const HOSTS = { 'moz-extension': '[0-9a-f-]+', 'chrome-extension': '[a-p]{32}' } as const;
+
 export function receiveTapModule(
   win: TapModuleListenerWindow,
   namespace: string,
   file: string,
+  scheme: keyof typeof HOSTS,
 ): () => string | null {
   const offered = z
     .string()
-    .regex(new RegExp(`^moz-extension://[0-9a-f-]+/${file.replaceAll('.', '\\.')}$`));
+    .regex(new RegExp(`^${scheme}://${HOSTS[scheme]}/${file.replaceAll('.', '\\.')}$`));
   let url: string | null = null;
   const type = `${namespace}:tap-module`;
   const onOffer = (event: Event) => {

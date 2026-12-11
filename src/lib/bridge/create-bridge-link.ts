@@ -35,9 +35,9 @@ export interface BridgeLinkWindow {
   CustomEvent: typeof CustomEvent;
 }
 
-export interface BridgeChannel {
-  port1: MessagePortLike;
-  port2: MessagePortLike;
+export interface BridgeChannel<P extends MessagePortLike = MessagePortLike> {
+  port1: P;
+  port2: P;
 }
 
 export interface BridgeLink {
@@ -50,23 +50,38 @@ export interface BridgeLink {
   dispose(): void;
 }
 
-export interface BridgeLinkOptions {
+export interface BridgeLinkOptions<P extends MessagePortLike = MessagePortLike> {
   /** False when a page session of an earlier build owns the page: it speaks only the window. */
   connect?: boolean;
+  /**
+   * The cancelable `<namespace>:connect` event that hands the recorder `port`. By default a
+   * `CustomEvent` with the port as its detail, which every recorder reads; Chrome carries no port
+   * from the content script's world in a detail, so its bridge puts it in a `MessageEvent`'s ports.
+   */
+  connectEvent?: (type: string, port: P) => Event;
+  /**
+   * Whether the extension this bridge belongs to still runs (true when left out). Chrome keeps an
+   * old bridge's script running after an update, without its extension: it answers no ping, so the
+   * recorder takes the port of the bridge that replaced it.
+   */
+  alive?: () => boolean;
 }
 
 const pingSchema = z.object({ kind: z.literal('ping') });
 const CAPTURE = { capture: true } as const;
 
-export function createBridgeLink(
+export function createBridgeLink<P extends MessagePortLike>(
   win: BridgeLinkWindow,
   namespace: string,
-  createChannel: () => BridgeChannel,
-  options: BridgeLinkOptions = {},
+  createChannel: () => BridgeChannel<P>,
+  options: BridgeLinkOptions<P> = {},
 ): BridgeLink {
   const readyEvent = `${namespace}:recorder-ready`;
   const messageListeners = new Set<(data: unknown) => void>();
-  let channel: BridgeChannel | null = null;
+  let channel: BridgeChannel<P> | null = null;
+  const connectEvent =
+    options.connectEvent ??
+    ((type: string, port: P) => new win.CustomEvent(type, { detail: port, cancelable: true }));
   const notices = createPortNotices(() => channel?.port2 ?? null, win.CustomEvent);
 
   const onPortMessage = (event: Event): void => {
@@ -76,14 +91,12 @@ export function createBridgeLink(
       return;
     }
     // Only the recorder holds the other end of this port.
-    channel?.port1.postMessage({ ns: namespace, kind: 'pong' });
+    if (options.alive?.() !== false) channel?.port1.postMessage({ ns: namespace, kind: 'pong' });
   };
 
   const connect = (): void => {
     const next = createChannel();
-    const taken = !win.dispatchEvent(
-      new win.CustomEvent(`${namespace}:connect`, { detail: next.port2, cancelable: true }),
-    );
+    const taken = !win.dispatchEvent(connectEvent(`${namespace}:connect`, next.port2));
     if (!taken) {
       next.port1.close();
       return;
