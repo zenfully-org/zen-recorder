@@ -25,7 +25,8 @@ uploads, no telemetry.
 
 You need Firefox 140 or later, or a browser built on it (Zen, LibreWolf, Floorp, Waterfox and
 others), on the desktop. Every version is published in two places, the same signed file in both:
-Firefox Add-ons and GitHub Releases.
+Firefox Add-ons and GitHub Releases. Google Chrome 147 or later runs it too, from GitHub Releases:
+see [In Google Chrome](#in-google-chrome).
 
 ### From Firefox Add-ons
 
@@ -55,6 +56,22 @@ link always leads to the newest signed one.
 Either way, updates come by themselves: the browser checks once a day. Every release is published
 in both places, with the same version and the same file. Releases are the stable versions: the
 `main` branch is where development happens, and it can be unstable between them.
+
+### In Google Chrome
+
+Zen Recorder is not in the Chrome Web Store. Chrome loads it from a folder:
+
+1. Download `zen-recorder-<version>-chrome.zip` from the
+   [latest release](https://github.com/zenfully-org/zen-recorder/releases/latest) and unzip it into
+   a folder you keep. Chrome loads the extension from that folder every time it starts, so do not
+   delete it.
+2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and
+   choose the folder.
+3. Pin Zen Recorder from the puzzle-piece menu if you want its toolbar button in view.
+
+Updates are not automatic in Chrome. For a new version, unzip its file over the same folder, then
+click the reload icon on Zen Recorder's card in `chrome://extensions`. Your settings and the list
+of recent recordings stay. The Chrome build is attached to the releases after 0.5.7.
 
 Coming from 0.3.0 or older, a **Grant access** button after an update, building from source: see
 [Install and update](docs/user-guide.md#install-and-update) in the user guide.
@@ -158,7 +175,8 @@ The file ends with a `## Data` block that holds all of it as JSON;
 | Firefox 140 or later (release, ESR, Beta, Developer Edition, Nightly) | Yes |
 | Zen | Yes, with no pref to change |
 | LibreWolf, Floorp, Waterfox and other Firefox-based browsers | Yes (with `privacy.resistFingerprinting` on, as in LibreWolf, recordings are audio only) |
-| Chrome, Edge and other Chromium-based browsers; Firefox for Android | No |
+| Google Chrome 147 or later | Yes, from GitHub Releases: loaded unpacked, updated by hand |
+| Edge, Brave and other Chromium-based browsers; Firefox for Android | No |
 
 More on each service in the [user guide](docs/user-guide.md#services).
 
