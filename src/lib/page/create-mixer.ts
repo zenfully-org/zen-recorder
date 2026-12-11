@@ -9,8 +9,9 @@
  * `MediaStreamAudioSourceNode` takes its input from the track's own graph track
  * (`MediaStreamAudioSourceNode::AttachToTrack` adds a consumer port), and the graph pulls a remote
  * WebRTC track's audio while its transceiver receives (`MediaPipelineReceiveAudio`, enabled by the
- * receiving state), whether or not an element plays it. Other engines need an element to pump a
- * remote track; this extension is for Firefox only.
+ * receiving state), whether or not an element plays it. Chromium's Web Audio renders a remote
+ * track silent unless an element plays it (crbug 121673, still so in Chrome 157): there the mixer
+ * plays each track on a muted element of its own (`createSink`).
  */
 
 /**
@@ -43,8 +44,17 @@ export interface Mixer {
   close(): Promise<void>;
 }
 
+/** What the mixer needs of a media element it plays a track on (an `<audio>`). */
+export type MixerSink = Pick<HTMLMediaElement, 'muted' | 'srcObject' | 'play' | 'pause'>;
+
 export interface MixerOptions {
   sampleRate?: number;
+  /**
+   * Makes a muted element to play each mixed track on, for a browser whose Web Audio renders a
+   * remote WebRTC track silent unless an element plays it (Chromium, crbug 121673). Without it the
+   * graph alone takes the track, as Firefox's does.
+   */
+  createSink?: () => MixerSink;
   AudioContext?: typeof AudioContext;
   /** The wall clock in milliseconds; the page's `performance.now()` by default. */
   now?: () => number;
@@ -66,7 +76,7 @@ export function createMixer(doc: MixerDocument, options: MixerOptions = {}): Mix
   keepAlive.offset.value = 0;
   keepAlive.connect(destination);
   keepAlive.start();
-  const sources = new Map<string, MediaStreamAudioSourceNode>();
+  const sources = new Map<string, { node: MediaStreamAudioSourceNode; sink: MixerSink | null }>();
   const now = options.now ?? (() => performance.now());
   /**
    * Wall milliseconds the context was not running after it first ran, and since when it is not, if
@@ -86,11 +96,28 @@ export function createMixer(doc: MixerDocument, options: MixerOptions = {}): Mix
     if (context.state === 'suspended') context.resume().catch(() => undefined);
   };
 
+  const detach = (source: { node: MediaStreamAudioSourceNode; sink: MixerSink | null }): void => {
+    source.node.disconnect();
+    if (!source.sink) return;
+    source.sink.pause();
+    source.sink.srcObject = null;
+  };
+
   const removeTrack = (track: MediaStreamTrack): void => {
-    const node = sources.get(track.id);
-    if (!node) return;
-    node.disconnect();
+    const source = sources.get(track.id);
+    if (!source) return;
+    detach(source);
     sources.delete(track.id);
+  };
+
+  /** A muted element playing `stream`, when the browser needs one; its refusal to play is no fault. */
+  const playOnSink = (stream: MediaStream): MixerSink | null => {
+    if (!options.createSink) return null;
+    const sink = options.createSink();
+    sink.muted = true;
+    sink.srcObject = stream;
+    sink.play().catch(() => undefined);
+    return sink;
   };
 
   return {
@@ -101,16 +128,17 @@ export function createMixer(doc: MixerDocument, options: MixerOptions = {}): Mix
     hasTrack: (track) => sources.has(track.id),
     addTrack(track) {
       if (track.kind !== 'audio' || sources.has(track.id)) return;
-      const node = context.createMediaStreamSource(new MediaStream([track]));
+      const stream = new MediaStream([track]);
+      const node = context.createMediaStreamSource(stream);
       node.connect(destination);
-      sources.set(track.id, node);
+      sources.set(track.id, { node, sink: playOnSink(stream) });
       track.addEventListener('ended', () => removeTrack(track), { once: true });
       resume();
     },
     removeTrack,
     resume,
     async close() {
-      for (const node of sources.values()) node.disconnect();
+      for (const source of sources.values()) detach(source);
       sources.clear();
       keepAlive.disconnect();
       if (context.state !== 'closed') await context.close();

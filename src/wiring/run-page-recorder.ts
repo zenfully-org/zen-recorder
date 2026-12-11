@@ -14,6 +14,7 @@ import { createPageMessenger } from '@/lib/page/create-page-messenger';
 import { createPageSession } from '@/lib/page/create-page-session';
 import { createVideoRecorder } from '@/lib/page/create-video-recorder';
 import { receiveTapModule } from '@/lib/page/receive-tap-module';
+import { getPlatform } from '@/lib/platform/get-platform';
 import { getProviderCatalog } from '@/lib/providers/get-provider-catalog';
 import { ownsPage } from '@/lib/providers/owns-page';
 import { toMeetingLocation } from '@/lib/providers/to-meeting-location';
@@ -39,6 +40,7 @@ export function runPageRecorder(options: PageRecorderOptions): void {
   const readLocation = () => toMeetingLocation(window.location, descriptor);
   // An extension reload injects this script again while the previous session (and its hooks,
   // mixer and encoder) keeps running: leave it alone instead of recording twice.
+  const platform = getPlatform(import.meta.env.BROWSER);
   const session = claimPageSession(window, () => {
     // Before every hook the session installs, so they wrap it as they would the browser's own.
     if (import.meta.env.WXT_E2E === '1') {
@@ -52,7 +54,12 @@ export function runPageRecorder(options: PageRecorderOptions): void {
     }
     // Both now, at document_start, before any script of the page: the bridge offers the worklet
     // file's URL only then, and a page that replaces `addModule` later never sees what it loads.
-    const moduleFile = receiveTapModule(window, getAddOnId(), audioTapWorklet().file);
+    const moduleFile = receiveTapModule(
+      window,
+      getAddOnId(),
+      audioTapWorklet().file,
+      platform.extensionScheme,
+    );
     const addModule =
       typeof window.AudioWorklet === 'function' ? window.AudioWorklet.prototype.addModule : null;
     const tapModule = {
@@ -73,6 +80,11 @@ export function runPageRecorder(options: PageRecorderOptions): void {
       installDisplayMediaHook: (onScreen) =>
         installDisplayMediaHook(window.navigator.mediaDevices, onScreen)?.uninstall ?? null,
       backlogLimitBytes: () => backlogLimitBytes,
+      // A bridge that posts on a JSON-only Port takes bytes it can write at once, even in pagehide.
+      chunkPayload: platform.portMessages === 'json' ? 'bytes' : 'blob',
+      ...(platform.remoteAudioNeedsElement
+        ? { createSink: () => window.document.createElement('audio') }
+        : {}),
       createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tapModule }),
     });
   });

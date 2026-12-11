@@ -3,11 +3,14 @@
  * reaches `maxBytes`, when `maxMs` has elapsed since the first buffered byte, or on `flush()`.
  */
 import type { EncodedChunk } from '@/lib/page/create-media-recorder-encoder';
+import type { ChunkData, ChunkPayload } from '@/lib/types';
 
 export interface ByteBatcherDeps {
   maxBytes: number;
   maxMs: number;
   mimeType: string;
+  /** A chunk's bytes as a Blob (the default) or as one `Uint8Array` (`ChunkPayload`). */
+  payload?: ChunkPayload;
   setTimeout: (handler: () => void, ms: number) => number;
   clearTimeout: (id: number) => void;
   now: () => number;
@@ -21,6 +24,17 @@ export interface ByteBatcher {
   /** Flushes and cancels the timer; further writes are ignored. */
   close(): void;
   bufferedBytes(): number;
+}
+
+/** The batch's parts as one run of bytes. */
+function concat(parts: Uint8Array<ArrayBuffer>[], length: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
 }
 
 export function createByteBatcher(deps: ByteBatcherDeps): ByteBatcher {
@@ -37,8 +51,11 @@ export function createByteBatcher(deps: ByteBatcherDeps): ByteBatcher {
       timer = null;
     }
     if (buffered === 0) return;
-    const blob = new Blob(parts, { type: deps.mimeType });
-    deps.onChunk({ seq, blob, timestampMs: Math.round(deps.now() - startedAt) });
+    const data: ChunkData =
+      deps.payload === 'bytes'
+        ? { bytes: concat(parts, buffered) }
+        : { blob: new Blob(parts, { type: deps.mimeType }) };
+    deps.onChunk({ seq, ...data, timestampMs: Math.round(deps.now() - startedAt) });
     // Taken only once handed on. Firefox can stop the script of a page that goes away anywhere
     // (a closing tab's content process shutting down), and the next flush then hands the same
     // batch again instead of losing it.

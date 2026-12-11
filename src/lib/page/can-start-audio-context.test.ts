@@ -21,7 +21,18 @@ describe('canStartAudioContext', () => {
   it('tries the context when the browser cannot say', () => {
     expect(canStartAudioContext({})).toBe(true);
     expect(canStartAudioContext({ getAutoplayPolicy: () => 'not a policy' })).toBe(true);
+    expect(canStartAudioContext({ userActivation: { hasBeenActive: 'yes' } })).toBe(true);
   });
+
+  it.each([
+    { name: 'starts once the page has had a click or key press', hasBeenActive: true, start: true },
+    { name: 'waits while it has had none', hasBeenActive: false, start: false },
+  ])(
+    'without the policy (Chrome), asks the sticky user activation: $name',
+    ({ hasBeenActive, start }) => {
+      expect(canStartAudioContext({ userActivation: { hasBeenActive } })).toBe(start);
+    },
+  );
 
   it('calls the policy on the navigator it belongs to', () => {
     const navigator = {

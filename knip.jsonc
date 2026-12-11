@@ -21,7 +21,12 @@
     ".puppeteerrc.mjs",
     // Served by scripts/fixture-server.ts and loaded by every fake meeting page's first
     // `<script src>`, never imported.
-    "src/test/fixtures/page-observer.js"
+    "src/test/fixtures/page-observer.js",
+    // Chrome's offscreen document: loaded by its index.html's `<script src>`, never imported.
+    "src/entrypoints/offscreen/main.ts",
+    // A module's twin for one browser: the build for that browser takes it wherever the code
+    // imports the module (scripts/build/create-browser-twins-plugin.ts), so nothing imports it.
+    "src/**/*.chrome.ts"
   ],
   // The generated UI components (shadcn/ui) are not the project's own modules. knip still reads
   // them, so what they import counts as used.

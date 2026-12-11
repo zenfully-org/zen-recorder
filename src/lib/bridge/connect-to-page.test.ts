@@ -27,6 +27,23 @@ describe('connectToPage', () => {
     expect(win.postedOrigins).toEqual([]);
   });
 
+  it("pairs through the event the browser needs to carry a port into the page's world (Chrome: its ports)", async () => {
+    const win = createFakeWindow();
+    const page = createPageMessenger(win);
+    const { messenger } = connectToPage(win, {
+      createChannel: createFakeMessageChannel,
+      pageWindow: undefined,
+      connectEvent: (type, port) =>
+        Object.assign(new Event(type, { cancelable: true }), { ports: [port] }),
+    });
+    const configured = vi.fn();
+    page.onMessage('bridge:configure', configured);
+    messenger.notify('bridge:configure', parsePageConfig({}));
+    await tick();
+    expect(configured).toHaveBeenCalledTimes(1);
+    expect(win.postedOrigins).toEqual([]);
+  });
+
   it('talks over the window, and dispatches no connect, when a page session of an earlier build owns the page', async () => {
     const win = createFakeWindow();
     Object.defineProperty(win, Symbol.for('zen-recorder.page-session'), { value: {} });

@@ -7,7 +7,7 @@ import { type AudioTap, type AudioTapDeps, createAudioTap } from '@/lib/page/cre
 import { createByteBatcher } from '@/lib/page/create-byte-batcher';
 import type { EncodedChunk, Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createWebCodecsEncoder } from '@/lib/page/create-webcodecs-encoder';
-import type { VideoTile } from '@/lib/types';
+import type { ChunkPayload, VideoTile } from '@/lib/types';
 import { computeFrameSignature } from '@/lib/video/compute-frame-signature';
 import { createFrameClock, type FrameClock } from '@/lib/video/create-frame-clock';
 import { createFrameSignals } from '@/lib/video/create-frame-signals';
@@ -33,6 +33,8 @@ export interface VideoRecorderDeps {
   onLog?: (message: string) => void;
   /** Where else the audio tap may load its worklet's module, and through what (`createAudioTap`). */
   tapModule?: Pick<AudioTapDeps, 'moduleFile' | 'addModule'>;
+  /** How the recorder hands its chunks over (`ChunkPayload`); Blobs by default. */
+  payload?: ChunkPayload;
 }
 
 export interface VideoRecorder {
@@ -147,6 +149,7 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
         maxBytes: MAX_CHUNK_BYTES,
         maxMs,
         mimeType,
+        ...(deps.payload ? { payload: deps.payload } : {}),
         setTimeout: (handler, ms) => win.setTimeout(handler, ms),
         clearTimeout: (id) => win.clearTimeout(id),
         now,

@@ -1,10 +1,14 @@
-/** MV3 event page: wires the browser APIs into the (tested) background functions. */
+/**
+ * The background (Firefox: an MV3 event page; Chrome: a service worker): wires the browser APIs into
+ * the (tested) background functions. What differs between the two comes from `getPlatform`.
+ */
 
 // Before any other import: zod must be in its interpreted mode before a schema is built.
 import '@/wiring/configure-zod';
 import { browser, defineBackground } from '#imports';
 import { checkStorageHeadroom } from '@/lib/background/check-storage-headroom';
 import { createDiagnosticsLog } from '@/lib/background/create-diagnostics-log';
+import type { KeepAlive } from '@/lib/background/create-keep-alive';
 import { createRecordingManager } from '@/lib/background/create-recording-manager';
 import { deleteStrayChunks } from '@/lib/background/delete-stray-chunks';
 import { deleteStrayEvents } from '@/lib/background/delete-stray-events';
@@ -21,6 +25,7 @@ import { pickFinalizeStrategy } from '@/lib/finalize/pick-finalize-strategy';
 import { saveBlobToDownloads } from '@/lib/finalize/save-blob-to-downloads';
 import { TAB_PORT_NAME } from '@/lib/messaging/create-background-port';
 import { getExtensionMessaging } from '@/lib/messaging/get-extension-messaging';
+import { getPlatform } from '@/lib/platform/get-platform';
 import { getSettingsItem } from '@/lib/settings/get-settings-item';
 import { loadSettings } from '@/lib/settings/load-settings';
 import { parseSettings } from '@/lib/settings/parse-settings';
@@ -28,7 +33,9 @@ import { saveSettings } from '@/lib/settings/save-settings';
 import { openChunkStore } from '@/lib/storage/open-chunk-store';
 import { openEventStore } from '@/lib/storage/open-event-store';
 import { createBackgroundNotes } from '@/wiring/create-background-notes';
+import { createBackgroundPlatform } from '@/wiring/create-background-platform';
 import { createBackgroundTestBuild } from '@/wiring/create-background-test-build';
+import { loadRemux } from '@/wiring/load-remux';
 import { TEST_BUILD_TIMINGS } from '@/wiring/test-build-timings';
 
 const RECOVERY_ALARM = 'zen-recorder:recovery';
@@ -69,9 +76,31 @@ const runRecoveryPass = (
     .then(() => deleteStrayChunks(deps))
     .then(() => deleteStrayEvents(deps));
 
+/**
+ * The finalize step's remux, loaded when a recording is finalized (`loadRemux`). A long remux
+ * makes no extension call, so a background that stops when idle is kept alive meanwhile.
+ */
+const remuxKeptAlive =
+  (keepAlive: KeepAlive): Parameters<typeof finalizeRecording>[0]['remux'] =>
+  (blob, mimeType) =>
+    keepAlive.hold(async () => {
+      const strategy = pickFinalizeStrategy({
+        byteSize: blob.size,
+        opfsAvailable: opfsAvailable(),
+      });
+      const remuxWebm = await loadRemux();
+      return remuxWebm(blob, mimeType, {
+        strategy,
+        openScratch: () => openScratch(crypto.randomUUID()),
+      });
+    });
+
 export default defineBackground({
   type: 'module',
   main() {
+    const { objectUrls, keepAlive, decode } = createBackgroundPlatform(
+      getPlatform(import.meta.env.BROWSER),
+    );
     const diagnostics = createDiagnosticsLog({
       load: async () => (await browser.storage.local.get('diagnostics'))['diagnostics'],
       save: (entries) => browser.storage.local.set({ diagnostics: entries }),
@@ -89,8 +118,8 @@ export default defineBackground({
       saveBlobToDownloads(blob, path, {
         download: (options) => browser.downloads.download(options),
         search: (query) => browser.downloads.search(query),
-        createObjectURL: (b) => URL.createObjectURL(b),
-        revokeObjectURL: (url) => URL.revokeObjectURL(url),
+        createObjectURL: (b) => objectUrls.create(b),
+        revokeObjectURL: (url) => objectUrls.revoke(url),
         cancel: (id) => browser.downloads.cancel(id),
         setTimeout: (handler, ms) => self.setTimeout(handler, ms),
         ...own,
@@ -112,18 +141,7 @@ export default defineBackground({
     const finalize = finalizeRecording({
       store,
       loadSettings,
-      // Mediabunny is ~500 kB; load it only when a recording is actually being finalized.
-      remux: async (blob, mimeType) => {
-        const strategy = pickFinalizeStrategy({
-          byteSize: blob.size,
-          opfsAvailable: opfsAvailable(),
-        });
-        const { remuxWebm } = await import('@/lib/finalize/remux-webm');
-        return remuxWebm(blob, mimeType, {
-          strategy,
-          openScratch: () => openScratch(crypto.randomUUID()),
-        });
-      },
+      remux: remuxKeptAlive(keepAlive),
       save,
       onSaved: (info) => {
         note('info', `saved ${info.filename} (${info.chunkCount} chunks, ${info.byteSize} bytes)`);
@@ -173,6 +191,7 @@ export default defineBackground({
       },
       setTimeout: (handler, ms) => setTimeout(handler, ms),
       warn,
+      ...(decode ? { decode } : {}),
     });
 
     browser.runtime.onConnect.addListener((port) => {

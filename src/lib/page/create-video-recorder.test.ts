@@ -32,6 +32,7 @@ function setup(
     findTiles?: () => VideoTile[];
     bitmaps?: BitmapLog;
     frameCallbacks?: boolean;
+    payload?: 'bytes';
   } = {},
 ) {
   vi.useFakeTimers();
@@ -87,6 +88,7 @@ function setup(
     onChunk: (c) => chunks.push(c),
     onError: (e) => errors.push(e),
     ...(options.withLog === false ? {} : { onLog: (m: string) => logs.push(m) }),
+    ...(options.payload ? { payload: options.payload } : {}),
   });
   return { recorder, fake, tile, chunks, errors, logs, context };
 }
@@ -175,6 +177,21 @@ describe('createVideoRecorder', () => {
       expect(bitmaps.closed).toBe(bitmaps.created.length);
       expect(draws.some((op) => op.args[0] === shared)).toBe(false);
     }
+  });
+
+  it('hands its chunks over as bytes when asked (a JSON-only Port carries no Blob)', async () => {
+    const { recorder, tile, chunks, context } = setup({ withLog: false, payload: 'bytes' });
+    recorder.encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
+    for (let i = 0; i < 15; i++) {
+      tile.set({ currentTime: i / 10 });
+      context.workletNodes[0]?.render(new Float32Array(4800));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await recorder.encoder.stop();
+    recorder.dispose();
+
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every((chunk) => 'bytes' in chunk && chunk.bytes.byteLength > 0)).toBe(true);
   });
 
   it('skips ticks while the painting page shows no new video frame, and encodes new ones', async () => {

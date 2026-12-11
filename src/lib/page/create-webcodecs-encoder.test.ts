@@ -1,5 +1,6 @@
 import { ALL_FORMATS, AudioSampleSource, BlobSource, Input } from 'mediabunny';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chunkBlob } from '@/lib/protocol/chunk-blob';
 import { createFrameClock } from '@/lib/video/create-frame-clock';
 import { createFrameStats } from '@/lib/video/create-frame-stats';
 import { createTileCompositor, type TileCompositor } from '@/lib/video/create-tile-compositor';
@@ -180,7 +181,7 @@ async function handOver(context: FakeAudioContext, waitMs: number, ...runs: [num
 
 async function parse(chunks: EncodedChunk[]) {
   const blob = new Blob(
-    chunks.map((c) => c.blob),
+    chunks.map((c) => chunkBlob(c)),
     { type: 'video/webm' },
   );
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
@@ -240,7 +241,7 @@ describe('createWebCodecsEncoder', () => {
     expect(chunks.map((c) => c.seq)).toEqual(chunks.map((_, i) => i));
     const [firstChunk] = chunks;
     if (!firstChunk) throw new Error('no chunk was written');
-    const first = new Uint8Array(await firstChunk.blob.arrayBuffer());
+    const first = new Uint8Array(await chunkBlob(firstChunk).arrayBuffer());
     expect(Array.from(first.slice(0, 4))).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
     const file = await parse(chunks);
     expect(file.tracks).toEqual(['video:vp9', 'audio:opus']);
@@ -682,7 +683,7 @@ describe('createWebCodecsEncoder video timestamps', () => {
   const videoTimestamps = (chunks: EncodedChunk[]) =>
     readVideoTimestamps(
       new Blob(
-        chunks.map((c) => c.blob),
+        chunks.map((c) => chunkBlob(c)),
         { type: 'video/webm' },
       ),
     );

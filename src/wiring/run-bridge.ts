@@ -8,7 +8,9 @@ import { createBridge } from '@/lib/bridge/create-bridge';
 import { offerTapModule } from '@/lib/bridge/offer-tap-module';
 import { getAddOnId } from '@/lib/get-add-on-id';
 import { createBridgePort } from '@/lib/messaging/create-bridge-port';
+import { encodePortMessage } from '@/lib/messaging/encode-port-message';
 import { audioTapWorklet } from '@/lib/page/audio-tap-worklet';
+import { getPlatform, type Platform } from '@/lib/platform/get-platform';
 import { getProviderCatalog } from '@/lib/providers/get-provider-catalog';
 import { ownsPage } from '@/lib/providers/owns-page';
 import type { ProviderDescriptor } from '@/lib/providers/types';
@@ -34,17 +36,36 @@ const PREFIX = '[zen-recorder]';
 /** The status card's host element, which holds its shadow root. */
 const CARD = 'zen-recorder-overlay';
 
-/** The bridge's Port to the background, on the window's timers. */
+/** What this browser's build does differently (`getPlatform`). */
+const platform = getPlatform(import.meta.env.BROWSER);
+
+/**
+ * The bridge's Port to the background, on the window's timers. A Port that carries JSON only
+ * (Chrome's) gets each message with its bytes written as text.
+ */
 const openBridgePort = (onMessage: Parameters<typeof createBridgePort>[0]['onMessage']) =>
   createBridgePort({
     connect: (info) => browser.runtime.connect(info),
     onMessage,
+    ...(platform.portMessages === 'json' ? { encode: encodePortMessage } : {}),
     setTimeout: (handler, ms) => window.setTimeout(handler, ms),
     clearTimeout: (id) => window.clearTimeout(id),
     setInterval: (handler, ms) => window.setInterval(handler, ms),
     clearInterval: (id) => window.clearInterval(id),
     bridgeId: crypto.randomUUID(),
   });
+
+/**
+ * How the bridge hands the page its port: Chrome carries no port from this world to the page's in
+ * a CustomEvent's detail, but a MessageEvent's ports, it does.
+ */
+const connectEventOf = (target: Platform) =>
+  target.pagePortEvent === 'ports'
+    ? {
+        connectEvent: (type: string, port: MessagePort) =>
+          new MessageEvent(type, { ports: [port], cancelable: true }),
+      }
+    : {};
 
 export async function runBridge(ctx: ContentScriptContext, options: BridgeOptions): Promise<void> {
   if (!(options.shouldRun ?? isTopFrame)(window)) return;
@@ -74,6 +95,7 @@ export async function runBridge(ctx: ContentScriptContext, options: BridgeOption
   const page = connectToPage(window, {
     createChannel: () => new MessageChannel(),
     pageWindow: Reflect.get(window, 'wrappedJSObject'),
+    ...connectEventOf(platform),
   });
   const { messenger } = page;
   const bridge = createBridge({

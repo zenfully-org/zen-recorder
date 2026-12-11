@@ -1,9 +1,10 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
+import { createBrowserTwinsPlugin } from './scripts/build/create-browser-twins-plugin';
 import { createPrivateZodGlobalsPlugin } from './scripts/build/create-private-zod-globals-plugin';
+import { getBrowserManifest } from './scripts/build/get-browser-manifest';
 import { writeLicenceNotices } from './scripts/notices/write-licence-notices';
 import { createNoTestCodePlugin } from './scripts/release/create-no-test-code-plugin';
-import { getGeckoSettings } from './scripts/release/get-gecko-settings';
 import { listTrackedSources } from './scripts/zip/list-tracked-sources';
 import { audioTapWorklet } from './src/lib/page/audio-tap-worklet';
 import { getManifestPermissions } from './src/lib/project/get-manifest-permissions';
@@ -74,8 +75,10 @@ export default defineConfig({
   // hand is loaded from about:debugging.
   webExt: { disabled: true },
   autoIcons: { baseIconPath: 'assets/icon.svg' },
-  vite: () => ({
+  vite: ({ browser }) => ({
     plugins: [
+      // A module's `<name>.<browser>.ts` twin replaces it in that browser's build.
+      createBrowserTwinsPlugin(browser),
       tailwindcss(),
       // zod's settings and global registry stay in each bundle instead of on globalThis, which
       // in a hook script is the meeting page's window (`scripts/build/rewrite-zod-globals.ts`).
@@ -88,32 +91,36 @@ export default defineConfig({
     // behind `import.meta.env.WXT_E2E === '1'`, so a release build leaves them out.
     define: { 'import.meta.env.WXT_E2E': JSON.stringify(E2E ? '1' : '') },
   }),
-  manifest: {
-    // Written once with the independence notice; README.md and docs/store/listing.md quote them.
-    name: getProjectTexts().name,
-    description: getProjectTexts().description,
-    // Each one is justified in docs/store/permissions.md, which its test keeps in step.
-    permissions: [...getManifestPermissions()],
-    host_permissions: getProviderCatalog().flatMap((provider) => provider.origins),
-    // The meeting services' pages only (and the fixture's in a test build): the file's URL names
-    // the extension's per-install id.
-    web_accessible_resources: [
-      {
-        resources: [audioTapWorklet().file],
-        matches: [
-          ...getProviderCatalog().flatMap((provider) => provider.origins),
-          ...(E2E ? FIXTURE_MATCHES : []),
-        ],
+  // One code base, a build per browser (`wxt build -b firefox|chrome`): the manifest differs only
+  // in the keys one browser reads (`getBrowserManifest`).
+  manifest: ({ browser }) => {
+    const target = getBrowserManifest(browser, CHANNEL);
+    return {
+      // Written once with the independence notice; README.md and docs/store/listing.md quote them.
+      name: getProjectTexts().name,
+      description: getProjectTexts().description,
+      // Each one is justified in docs/store/permissions.md, which its test keeps in step.
+      permissions: [...getManifestPermissions(), ...target.permissions],
+      host_permissions: getProviderCatalog().flatMap((provider) => provider.origins),
+      // The meeting services' pages only (and the fixture's in a test build): the file's URL names
+      // the extension's per-install id.
+      web_accessible_resources: [
+        {
+          resources: [audioTapWorklet().file],
+          matches: [
+            ...getProviderCatalog().flatMap((provider) => provider.origins),
+            ...(E2E ? FIXTURE_MATCHES : []),
+          ],
+        },
+      ],
+      // The keys only this browser reads: Firefox's add-on settings, Chrome's key (its extension id).
+      ...target.fields,
+      commands: {
+        'toggle-recording': {
+          suggested_key: { default: 'Alt+Shift+R' },
+          description: 'Start or stop recording the current meeting',
+        },
       },
-    ],
-    browser_specific_settings: { gecko: getGeckoSettings(CHANNEL) },
-    // Auto-grants host permissions for temporary installs (about:debugging, BiDi install). Ignored otherwise.
-    granted_host_permissions: true,
-    commands: {
-      'toggle-recording': {
-        suggested_key: { default: 'Alt+Shift+R' },
-        description: 'Start or stop recording the current meeting',
-      },
-    },
+    };
   },
 });

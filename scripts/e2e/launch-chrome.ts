@@ -1,0 +1,88 @@
+/**
+ * Starts Chrome for Testing for an end-to-end run (`E2E_BROWSER=chrome`), as `launch` starts
+ * Firefox: fake camera and microphone allowed without asking, audio that may start without a
+ * click (Firefox's run sets the same through prefs), the downloads in the run's folder, and
+ * extensions loadable through the DevTools pipe (`browser.installExtension`).
+ *
+ * The fake microphone plays a steady 1 kHz tone from a WAV file, as Firefox's fake microphone
+ * does: Chrome's own beeps once a second, and the scenarios measure the tone to tell a mute.
+ * Downloads go to the run's folder through the profile's preferences: Chrome names every
+ * download by a GUID when the DevTools protocol sets the folder instead.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import puppeteer, { type Browser } from 'puppeteer';
+import { z } from 'zod';
+import { handCardOver, handCardsOverInEveryTab } from './hand-card-over-cdp';
+
+export interface ChromeLaunchOptions {
+  /** The profile folder to keep (a restart starts again from it); a new one by default. */
+  profileDir?: string;
+  downloadDir: string;
+  /** Where the fake microphone's tone file is kept. */
+  e2eDir: string;
+}
+
+/** A 1 kHz sine, 10 s long, which Chrome loops: the tone Firefox's fake microphone plays. */
+function micToneFile(e2eDir: string): string {
+  const file = path.join(e2eDir, 'fake-microphone-1khz.wav');
+  if (existsSync(file)) return file;
+  mkdirSync(e2eDir, { recursive: true });
+  execFileSync('ffmpeg', [
+    ...['-loglevel', 'error', '-y', '-f', 'lavfi'],
+    ...['-i', 'sine=frequency=1000:sample_rate=48000:duration=10'],
+    ...['-af', 'volume=0.5', '-ac', '1', file],
+  ]);
+  return file;
+}
+
+const preferencesSchema = z.record(z.string(), z.unknown());
+
+/** Sets the profile's download folder, keeping whatever else a kept profile holds. */
+function setDownloadFolder(profileDir: string, downloadDir: string): void {
+  const file = path.join(profileDir, 'Default', 'Preferences');
+  mkdirSync(path.dirname(file), { recursive: true });
+  const existing = existsSync(file)
+    ? preferencesSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+    : {};
+  const preferences = {
+    ...existing,
+    download: {
+      default_directory: downloadDir,
+      prompt_for_download: false,
+      directory_upgrade: true,
+    },
+    savefile: { default_directory: downloadDir },
+  };
+  writeFileSync(file, JSON.stringify(preferences));
+}
+
+export async function launchChrome(options: ChromeLaunchOptions): Promise<Browser> {
+  const profileDir =
+    options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'zen-recorder-chrome-'));
+  setDownloadFolder(profileDir, options.downloadDir);
+  const browser = await puppeteer.launch({
+    browser: 'chrome',
+    ...(process.env['E2E_CHROME'] ? { executablePath: process.env['E2E_CHROME'] } : {}),
+    headless: process.env['E2E_HEADLESS'] !== '0',
+    pipe: true,
+    enableExtensions: true,
+    userDataDir: profileDir,
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${micToneFile(options.e2eDir)}`,
+      '--autoplay-policy=no-user-gesture-required',
+    ],
+  });
+  // The fake pages read the status card through the root the test build hands them.
+  handCardsOverInEveryTab(browser);
+  await Promise.all((await browser.pages()).map((page) => handCardOver(page)));
+  // A profile of its own goes with the browser; a kept one stays for the next start.
+  if (!options.profileDir) {
+    browser.on('disconnected', () => rmSync(profileDir, { recursive: true, force: true }));
+  }
+  return browser;
+}

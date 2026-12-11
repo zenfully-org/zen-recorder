@@ -35,6 +35,24 @@ describe('createBridgeLink', () => {
     vi.useRealTimers();
   });
 
+  it("hands the recorder its port in the event its maker builds (Chrome's ports), and pairs", async () => {
+    const page = createPageLink(win, NS);
+    const made: string[] = [];
+    const bridge = createBridgeLink(win, NS, channels().create, {
+      connectEvent: (type, port) => {
+        made.push(type);
+        return Object.assign(new Event(type, { cancelable: true }), { ports: [port] });
+      },
+    });
+    const heardByPage = heardBy(page.link);
+    bridge.link.post({ configure: true });
+    await vi.runAllTimersAsync();
+
+    expect(made).toEqual([`${NS}:connect`]);
+    expect(bridge.paired()).toBe(true);
+    expect(heardByPage).toEqual([{ configure: true }]);
+  });
+
   it('connects at once to a recorder that is there, and talks over the port both ways', async () => {
     const page = createPageLink(win, NS);
     const bridge = createBridgeLink(win, NS, channels().create);

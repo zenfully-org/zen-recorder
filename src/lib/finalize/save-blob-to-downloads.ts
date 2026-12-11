@@ -37,7 +37,11 @@ export interface DownloadsDeps {
   download: (options: Browser.downloads.DownloadOptions) => Promise<number>;
   /** `downloads.search`: by id, or by address (compared whole, without regard to case). */
   search: (query: { id: number } | { url: string }) => Promise<DownloadProgress[]>;
-  createObjectURL: (blob: Blob) => string;
+  /**
+   * An object URL for the Blob, made where the downloads API can read it: in an event page at once,
+   * from a service worker in an offscreen document, which answers later.
+   */
+  createObjectURL: (blob: Blob) => string | Promise<string>;
   revokeObjectURL: (url: string) => void;
   /** Cancels a download given up on, so it does not land on disk later. */
   cancel: (downloadId: number) => Promise<void>;
@@ -104,7 +108,7 @@ export async function saveBlobToDownloads(
     const saved = await earlierFile(deps.resumeFrom, deps, timing);
     if (saved) return saved;
   }
-  const url = deps.createObjectURL(blob);
+  const url = await deps.createObjectURL(blob);
   try {
     await deps.remember?.(url);
     const downloadId = await deps.download({

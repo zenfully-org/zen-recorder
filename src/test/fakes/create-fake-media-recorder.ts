@@ -17,6 +17,8 @@ interface FakeMediaRecorderInstance extends EventTarget {
   resume(): void;
   requestData(): void;
   emitData(bytes: number): void;
+  /** A `dataavailable` with this very Blob. */
+  emitBlob(data: Blob): void;
   emitError(error?: unknown): void;
 }
 
@@ -83,7 +85,9 @@ export function createFakeMediaRecorder(
       this.requestDataCalls++;
     }
     emitData(bytes: number): void {
-      const data = new Blob([new Uint8Array(bytes)]);
+      this.emitBlob(new Blob([new Uint8Array(bytes)]));
+    }
+    emitBlob(data: Blob): void {
       this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }));
     }
     emitError(error?: unknown): void {

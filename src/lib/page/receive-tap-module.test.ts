@@ -19,12 +19,12 @@ describe('receiveTapModule', () => {
     const answer = () => offer(URL_OF_FILE);
     window.addEventListener(`${NS}:tap-module-wanted`, answer);
     stops.push(() => window.removeEventListener(`${NS}:tap-module-wanted`, answer));
-    const moduleFile = receiveTapModule(window, NS, FILE);
+    const moduleFile = receiveTapModule(window, NS, FILE, 'moz-extension');
     expect(moduleFile()).toBe(URL_OF_FILE);
   });
 
   it('takes an offer made after it asked, cancelling it, and none after it', () => {
-    const moduleFile = receiveTapModule(window, NS, FILE);
+    const moduleFile = receiveTapModule(window, NS, FILE, 'moz-extension');
     expect(moduleFile()).toBeNull();
     expect(offer(URL_OF_FILE)).toBe(true);
     expect(offer(URL_OF_FILE.replace('4f1c', '9999'))).toBe(false);
@@ -32,7 +32,7 @@ describe('receiveTapModule', () => {
   });
 
   it('leaves alone an event of that name that carries nothing', () => {
-    const moduleFile = receiveTapModule(window, NS, FILE);
+    const moduleFile = receiveTapModule(window, NS, FILE, 'moz-extension');
     expect(window.dispatchEvent(new Event(`${NS}:tap-module`, { cancelable: true }))).toBe(true);
     expect(moduleFile()).toBeNull();
     expect(offer(URL_OF_FILE)).toBe(true);
@@ -45,11 +45,22 @@ describe('receiveTapModule', () => {
     ['a blob URL', `blob:https://teams.microsoft.com/${FILE}`],
     ['a file name only, with a dot that is not one', FILE.replace('.js', 'xjs')],
     ['something else than text', { url: URL_OF_FILE }],
+    ["the file at the other browser's scheme", `chrome-extension://${'a'.repeat(32)}/${FILE}`],
   ])('leaves alone an offer of %s and keeps waiting', (_label, detail) => {
-    const moduleFile = receiveTapModule(window, NS, FILE);
+    const moduleFile = receiveTapModule(window, NS, FILE, 'moz-extension');
     expect(offer(detail)).toBe(false);
     expect(moduleFile()).toBeNull();
     expect(offer(URL_OF_FILE)).toBe(true);
     expect(moduleFile()).toBe(URL_OF_FILE);
+  });
+
+  it("takes Chrome's address of the file when the extension's scheme is Chrome's", () => {
+    const chromeUrl = `chrome-extension://heiachkmlhonlfjfmehiolbmoiiaigfl/${FILE}`;
+    const moduleFile = receiveTapModule(window, NS, FILE, 'chrome-extension');
+
+    expect(offer(URL_OF_FILE)).toBe(false);
+    expect(offer(chromeUrl.replace('heia', 'HEIA'))).toBe(false);
+    expect(offer(chromeUrl)).toBe(true);
+    expect(moduleFile()).toBe(chromeUrl);
   });
 });

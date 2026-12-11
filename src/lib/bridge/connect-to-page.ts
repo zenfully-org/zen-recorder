@@ -10,9 +10,12 @@ import type { PageMessenger } from '@/lib/page/create-page-messenger';
 import type { SyncNoticeWindow } from '@/lib/page/create-sync-notices';
 import { createWindowLink, type LinkWindow } from '@/lib/page/create-window-link';
 import { hasEarlierPageSession } from '@/lib/page/has-earlier-page-session';
+import type { MessagePortLike } from '@/lib/protocol/parse-message-port';
 
-export interface PageConnectionDeps {
-  createChannel: () => BridgeChannel;
+export interface PageConnectionDeps<P extends MessagePortLike = MessagePortLike> {
+  createChannel: () => BridgeChannel<P>;
+  /** How the recorder is handed its port (`BridgeLinkOptions.connectEvent`). */
+  connectEvent?: (type: string, port: P) => Event;
   /**
    * The page's own view of the window, where a page session of an earlier build kept itself: in
    * the content script, `window.wrappedJSObject`.
@@ -32,13 +35,22 @@ export interface PageConnection {
  * (`createBridgeMessenger`). A recorder of an earlier build found at start gets no connect event:
  * it would not take it, and the page's own listeners would see it.
  */
-export function connectToPage<T>(
-  win: BridgeLinkWindow & LinkWindow & SyncNoticeWindow & MessengerTimers<T>,
-  deps: PageConnectionDeps,
+/** The content script's window, as the connection uses it. */
+export type PageConnectionWindow<T> = BridgeLinkWindow &
+  LinkWindow &
+  SyncNoticeWindow &
+  MessengerTimers<T>;
+
+export function connectToPage<T, P extends MessagePortLike>(
+  win: PageConnectionWindow<T>,
+  deps: PageConnectionDeps<P>,
 ): PageConnection {
   const namespace = getAddOnId();
   const earlierPage = hasEarlierPageSession(deps.pageWindow);
-  const port = createBridgeLink(win, namespace, deps.createChannel, { connect: !earlierPage });
+  const port = createBridgeLink(win, namespace, deps.createChannel, {
+    connect: !earlierPage,
+    ...(deps.connectEvent ? { connectEvent: deps.connectEvent } : {}),
+  });
   const messenger = createBridgeMessenger({
     namespace,
     port,

@@ -34,6 +34,11 @@ export interface BackgroundPortDeps {
   clearTimeout: (id: number) => void;
   ackTimeoutMs?: number;
   reconnectDelayMs?: number;
+  /**
+   * Writes a message for a Port that carries JSON only (`encodePortMessage`); a structured-clone
+   * Port takes it as it is. A message it refuses counts as not sent.
+   */
+  encode?: (message: TabToBackground) => unknown;
 }
 
 interface Pending {
@@ -108,7 +113,7 @@ export function createBackgroundPort(deps: BackgroundPortDeps): BackgroundPort {
     if (message.type === 'hello' || message.type === 'snapshot') lastSnapshot = message.snapshot;
     if (!port) return false;
     try {
-      port.postMessage(message);
+      port.postMessage(deps.encode ? deps.encode(message) : message);
       return true;
     } catch {
       return false;
