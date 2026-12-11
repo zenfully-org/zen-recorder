@@ -267,6 +267,12 @@
         if (!ownShare) return;
         for (const track of ownShare.getTracks()) track.stop();
         ownShare = null;
+        // Meet reuses its <video> elements: once the user stops presenting, their tile can hold a
+        // hidden one, with no stream, before the one that plays the camera (Chrome, 2026-12-11;
+        // in other runs it comes after). This page always puts it first.
+        const spare = document.createElement('video');
+        spare.style.display = 'none';
+        stage.querySelector('[data-tile-media-id="m-self"]')?.prepend(spare);
         log('own share stopped');
       }
 

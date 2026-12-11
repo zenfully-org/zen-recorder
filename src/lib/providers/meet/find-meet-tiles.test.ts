@@ -195,6 +195,27 @@ describe('findMeetTiles, a camera that is off', () => {
     ]);
   });
 
+  // Meet reuses its <video> elements: once the user stops presenting, their tile can hold a
+  // hidden one (no box, no stream) before the one that plays the camera.
+  it('draws a tile from its laid-out video when a hidden one comes first', () => {
+    const r = root();
+    const rect = { x: 63, y: 63, width: 1154, height: 650 };
+    const me = createFakeVideoTile(document, {
+      participantId: 'me',
+      self: true,
+      hiddenVideo: true,
+      rect,
+    });
+    const camera = createFakeVideoTile(document, { participantId: 'other', rect }).video;
+    if (!camera) throw new Error('the fake tile has no video');
+    me.video?.after(camera);
+    r.append(me.container);
+    const [found, ...rest] = findMeetTiles(r);
+    expect(rest).toEqual([]);
+    expect(found).toMatchObject({ id: 'me/m1', isSelf: true, rect });
+    expect(found?.source).toBe(camera);
+  });
+
   it('keeps ignoring People-panel rows, which carry no tile-media id', () => {
     const r = root();
     const me = createFakeVideoTile(document, {
