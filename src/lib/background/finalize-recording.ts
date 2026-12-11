@@ -41,11 +41,14 @@ const REFUSALS: Record<RecordingRefusal, string> = {
 };
 
 /**
- * `downloads.download` throws `filename must not …` for a name it refuses, before it creates a
- * download (Gecko's `ext-downloads.js`).
+ * What `downloads.download` throws for a name it refuses, before it creates a download: Firefox
+ * `filename must not …` (Gecko's `ext-downloads.js`), Chrome `Invalid filename` (`kInvalidFilename`
+ * in Chromium's `downloads_api.cc`).
  */
+const NAME_REFUSALS = ['filename must not', 'Invalid filename'];
+
 function isNameRefused(error: unknown): error is Error {
-  return error instanceof Error && error.message.startsWith('filename must not');
+  return error instanceof Error && NAME_REFUSALS.some((prefix) => error.message.startsWith(prefix));
 }
 
 export interface FinalizeDeps {
@@ -160,7 +163,9 @@ function createFileSaver(
       if (template === FALLBACK_TEMPLATE || !isNameRefused(error)) throw error;
       template = FALLBACK_TEMPLATE;
       const fallback = pathFor(suffix);
-      warn(`Firefox refused the file name ${path} (${error.message}); saving it as ${fallback}`);
+      warn(
+        `the browser refused the file name ${path} (${error.message}); saving it as ${fallback}`,
+      );
       return await deps.save(blob, fallback, options);
     }
   };

@@ -16,6 +16,8 @@ export interface PageConnectionDeps<P extends MessagePortLike = MessagePortLike>
   createChannel: () => BridgeChannel<P>;
   /** How the recorder is handed its port (`BridgeLinkOptions.connectEvent`). */
   connectEvent?: (type: string, port: P) => Event;
+  /** Whether the bridge's extension still runs (`BridgeLinkOptions.alive`). */
+  alive?: () => boolean;
   /**
    * The page's own view of the window, where a page session of an earlier build kept itself: in
    * the content script, `window.wrappedJSObject`.
@@ -50,6 +52,7 @@ export function connectToPage<T, P extends MessagePortLike>(
   const port = createBridgeLink(win, namespace, deps.createChannel, {
     connect: !earlierPage,
     ...(deps.connectEvent ? { connectEvent: deps.connectEvent } : {}),
+    ...(deps.alive ? { alive: deps.alive } : {}),
   });
   const messenger = createBridgeMessenger({
     namespace,

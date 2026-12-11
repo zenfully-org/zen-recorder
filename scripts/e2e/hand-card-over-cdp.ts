@@ -73,8 +73,10 @@ export async function handCardOver(page: Page): Promise<void> {
     if (!call.success || call.data.name !== BINDING) return;
     handOver(session, call.data.executionContextId).catch(() => undefined);
   });
-  // Sent together, so they reach the browser before a navigation the scenario starts next.
+  // Sent together, so they reach the browser before a navigation the scenario starts next. The
+  // page runs this session's new-document script only while the session has the Page domain on.
   await Promise.all([
+    session.send('Page.enable'),
     session.send('Runtime.enable'),
     session.send('Runtime.addBinding', { name: BINDING }),
     session.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCHER }),

@@ -99,6 +99,23 @@ describe('createBridgeLink', () => {
     expect(heardByBridge).toEqual([{ chunk: 1 }]);
   });
 
+  // Chrome keeps an old bridge's script running after an update, without its extension: had it
+  // answered, the recorder would have kept it and closed the port of the bridge that replaced it.
+  it('answers no check once its extension is gone, so the bridge that replaced it takes the page', async () => {
+    const page = createPageLink(win, NS);
+    let alive = true;
+    const old = createBridgeLink(win, NS, channels().create, { alive: () => alive });
+    const heardByOld = heardBy(old.link);
+    alive = false;
+    const next = createBridgeLink(win, NS, channels().create);
+    const heardByNext = heardBy(next.link);
+    await vi.advanceTimersByTimeAsync(LIVENESS_CHECK_MS * 2);
+    page.link.post({ chunk: 1 });
+    await vi.runAllTimersAsync();
+    expect(heardByNext).toEqual([{ chunk: 1 }]);
+    expect(heardByOld).toEqual([]);
+  });
+
   it("delivers notices to the recorder's listeners and hears the recorder's, in the sender's task", () => {
     const bridge = createBridgeLink(win, NS, channels().create);
     const toBridge: unknown[] = [];

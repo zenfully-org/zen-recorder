@@ -35,6 +35,7 @@ describe('connectToPage', () => {
       pageWindow: undefined,
       connectEvent: (type, port) =>
         Object.assign(new Event(type, { cancelable: true }), { ports: [port] }),
+      alive: () => true,
     });
     const configured = vi.fn();
     page.onMessage('bridge:configure', configured);

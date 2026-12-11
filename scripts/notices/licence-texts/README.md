@@ -13,6 +13,7 @@ package's name, and add a row below.
 | Package | Copied from |
 | --- | --- |
 | `@webext-core/isolated-element` | https://github.com/aklinker1/webext-core/blob/isolated-element-v3.0.0/LICENSE |
+| `@webext-core/match-patterns` | https://github.com/aklinker1/webext-core/blob/match-patterns-v2.0.0/LICENSE |
 | `@webext-core/messaging` | https://github.com/aklinker1/webext-core/blob/messaging-v4.0.0/LICENSE |
 | `@wxt-dev/browser` | https://github.com/wxt-dev/wxt/blob/wxt-v0.21.4/LICENSE (the repository's licence; the package has no tag of its own) |
 | `@wxt-dev/storage` | https://github.com/wxt-dev/wxt/blob/storage-v1.2.9/LICENSE |

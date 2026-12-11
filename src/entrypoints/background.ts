@@ -98,7 +98,7 @@ const remuxKeptAlive =
 export default defineBackground({
   type: 'module',
   main() {
-    const { objectUrls, keepAlive, decode } = createBackgroundPlatform(
+    const { objectUrls, keepAlive, decode, afterInstall } = createBackgroundPlatform(
       getPlatform(import.meta.env.BROWSER),
     );
     const diagnostics = createDiagnosticsLog({
@@ -233,13 +233,22 @@ export default defineBackground({
       diagnostics,
       staleMs: timings.abandonedAfterMs,
       ...(testBuild && {
-        probes: testBuild.probes({ manager, store, diagnostics, closedTabs, events, ...scratch }),
+        probes: testBuild.probes({
+          manager,
+          store,
+          diagnostics,
+          closedTabs,
+          events,
+          objectUrls,
+          ...scratch,
+        }),
       }),
     });
 
     getSettingsItem().watch((settings) => manager.broadcastSettings(parseSettings(settings)));
     browser.runtime.onInstalled.addListener(() => {
       void navigator.storage?.persist?.().catch(() => undefined);
+      afterInstall(warn).catch((error: unknown) => warn('after the install:', error));
     });
     note('info', `background started (${browser.runtime.getManifest().version})`);
     console.info('[zen-recorder] background ready');

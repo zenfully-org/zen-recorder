@@ -20,6 +20,7 @@ describe('getPlatform', () => {
         matrix: 'smpte170m',
         fullRange: false,
       },
+      contentScriptsAfterUpdate: 'browser',
     });
   });
 
@@ -32,6 +33,8 @@ describe('getPlatform', () => {
       backgroundStopsWhenIdle: true,
       extensionScheme: 'chrome-extension',
       canvasColour: null,
+      // Chrome leaves the tabs open at an update without the new content scripts.
+      contentScriptsAfterUpdate: 'background',
     });
   });
 

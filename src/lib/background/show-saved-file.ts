@@ -35,7 +35,7 @@ export async function showSavedFile(filename: string, deps: ShowSavedFileDeps): 
   }
   deps.showDefaultFolder();
   throw new Error(
-    'Firefox no longer lists it among its downloads (it forgets them when it restarts or when ' +
-      `the list is cleared), so the download folder opened instead. It was saved as ${filename}`,
+    'the browser no longer lists it among its downloads (the list was cleared, or Firefox ' +
+      `restarted: it forgets them), so the download folder opened instead. It was saved as ${filename}`,
   );
 }

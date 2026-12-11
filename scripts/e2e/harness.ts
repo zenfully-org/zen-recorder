@@ -39,6 +39,14 @@ import { type DrawnBadge, readDrawnBadge } from './read-drawn-badge';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 /** The browser the run drives (`E2E_BROWSER`): Firefox unless it says Chrome. */
 export const E2E_BROWSER = e2eBrowser();
+/**
+ * The name the browser gives a download whose name is taken, the `n`th time: Firefox writes
+ * `X(1).webm`, Chrome `X (1).webm`.
+ */
+export const numberedName = (name: string, n: number): string =>
+  name.replace(/(\.[^.]*)?$/, (extension) =>
+    E2E_BROWSER === 'chrome' ? ` (${n})${extension}` : `(${n})${extension}`,
+  );
 /** The built extension; `E2E_EXTENSION_DIR` points at another build (A/B benchmarks). */
 export const EXTENSION_DIR =
   process.env['E2E_EXTENSION_DIR'] ?? path.join(ROOT, `.output/${E2E_BROWSER}-mv3`);

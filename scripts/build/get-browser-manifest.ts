@@ -43,8 +43,9 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
     if (channel) throw new Error('ZEN_RECORDER_CHANNEL applies to the Firefox build only');
     return {
       // The service worker has no URL.createObjectURL; an offscreen document makes the object URLs
-      // the downloads API saves files from.
-      permissions: ['offscreen'],
+      // the downloads API saves files from. Chrome leaves the tabs open at an update without the
+      // new content scripts; the background puts them in (`scripting.executeScript`).
+      permissions: ['offscreen', 'scripting'],
       fields: { key: CHROME_KEY, minimum_chrome_version: MINIMUM_CHROME_VERSION },
     };
   }

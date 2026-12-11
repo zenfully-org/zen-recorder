@@ -1,116 +1,64 @@
 /**
- * Test builds: the diagnostics probes that open the popup's page and press its buttons. The test
- * browser may not open or drive the extension's own pages, so the background opens the page in a
- * tab, finds its window with `extension.getViews`, clicks with `element.click()` and reads the
- * DOM. React handles such a click, but it is not the person's input: the page has no user
- * activation, so Firefox refuses it a clipboard write, as it does once a real click's activation
- * has expired. Covered by the e2e run.
+ * Test builds: the diagnostics probes that open the extension's own pages (the popup's, the
+ * Options page) and press their buttons. The test browser may not open or drive these pages, and
+ * a Chrome service worker cannot reach their windows (it has no `extension.getViews`), so the
+ * background opens the page in a tab and asks it, with `runtime.sendMessage`, to run the probe
+ * against its own window (`serve-page-probes.ts`). Covered by the e2e run.
  */
 import { browser } from '#imports';
 import type { RecordingManager } from '@/lib/background/create-recording-manager';
 import { getProviderCatalog } from '@/lib/providers/get-provider-catalog';
 
-const POPUP_PATH = '/popup.html';
+/** What `servePageProbes` runs in the page. */
+type PageProbe =
+  | { pageProbe: 'cards' }
+  | { pageProbe: 'recording-row'; label: string | null }
+  | { pageProbe: 'grant-access' }
+  | { pageProbe: 'freeze'; count: number }
+  | { pageProbe: 'press-card'; index: number }
+  | { pageProbe: 'press-diagnostics' }
+  | { pageProbe: 'footer' };
 
-/** One of the extension's pages: `extension.getViews` is typed as returning empty objects. */
-const isPageWindow = (view: unknown): view is Window =>
-  typeof view === 'object' && view !== null && 'document' in view && 'location' in view;
+type ExtensionPage = 'popup' | 'options';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Calls `read` every 250 ms until it returns something, at most `attempts` times. */
 async function poll<T>(read: () => T | null, attempts: number): Promise<T | null> {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const value = read();
     if (value !== null) return value;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await sleep(250);
   }
   return null;
 }
 
-const popupView = (): Window | undefined =>
-  browser.extension
-    .getViews({ type: 'tab' })
-    .filter(isPageWindow)
-    .find((view) => view.location.pathname.endsWith(POPUP_PATH));
-
-const textOf = (element: Element | null | undefined): string => element?.textContent?.trim() ?? '';
-
-/** What a rejection says; the popup's errors come from its own window, not this one's `Error`. */
-const describeReason = (reason: unknown): string =>
-  typeof reason === 'object' && reason !== null && 'message' in reason
-    ? String(reason.message)
-    : String(reason);
-
-/** The meeting tabs' cards: the first section's `<div>` children, in the background's tab order. */
-const tabCards = (view: Window): Element[] =>
-  Array.from(view.document.querySelectorAll('main > section:first-of-type > div'));
-
-/** Opens the popup's page in a tab of its own, runs `use`, and closes the tab again. */
-async function withPopupTab<T>(use: () => Promise<T>): Promise<T> {
-  const url = browser.runtime.getURL(POPUP_PATH);
-  const tab = await browser.tabs.create({ url, active: false });
-  try {
-    return await use();
-  } finally {
-    if (tab.id !== undefined) await browser.tabs.remove(tab.id);
+/**
+ * Asks the open extension page `page` to run `probe`, until it answers: a page just opened has no
+ * listener yet, and the browser then rejects the message (Chrome) or answers nothing (Firefox).
+ */
+async function askPage(page: ExtensionPage, probe: PageProbe): Promise<unknown> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const answer: unknown = await browser.runtime
+      .sendMessage({ page, probe })
+      .catch(() => undefined);
+    if (answer !== undefined && answer !== null) return answer;
+    await sleep(250);
   }
+  return { error: `the ${page} page did not answer` };
 }
 
-/**
- * Opens the popup's page in a tab, clicks `label` in the newest recording's row (or nothing, with
- * null), and returns the row's text, its buttons and the failure the row shows within 3 s of the
- * click, or an empty one.
- */
-function pressRecordingButton(label: string | null): Promise<unknown> {
-  return withPopupTab(async () => {
-    const row = await poll(() => popupView()?.document.querySelector('li') ?? null, 40);
-    if (!row) return { error: 'the popup listed no recording' };
-    const text = row.textContent ?? '';
-    const buttons = Array.from(row.querySelectorAll('button'));
-    const button = buttons.find((candidate) => textOf(candidate) === label);
-    button?.click();
-    const failure = button
-      ? await poll(() => textOf(row.querySelector('[role="alert"]')) || null, 12)
-      : null;
-    return { text, buttons: buttons.map(textOf), failure: failure ?? '' };
+const isFailure = (answer: unknown): boolean =>
+  typeof answer === 'object' && answer !== null && 'error' in answer;
+
+/** Opens the extension page `page` in a tab of its own, asks it `probe`, and closes the tab. */
+async function askInNewTab(page: ExtensionPage, probe: PageProbe): Promise<unknown> {
+  const tab = await browser.tabs.create({
+    url: browser.runtime.getURL(`/${page}.html`),
+    active: false,
   });
-}
-
-/** Opens the popup's page in a tab and returns each card's text once it shows one. */
-function readCards(): Promise<unknown> {
-  return withPopupTab(async () => {
-    const cards = await poll(() => {
-      const found = Array.from(popupView()?.document.querySelectorAll('[data-slot="card"]') ?? []);
-      return found.length > 0 ? found.map((card) => card.textContent ?? '') : null;
-    }, 40);
-    return { cards: cards ?? [] };
-  });
-}
-
-/**
- * Opens the popup's page in a tab, presses Grant access in its banner, and returns what the
- * banner says within 3 s and what the page left unhandled. Firefox lets `permissions.request` run
- * only while the page handles the person's input, which an `element.click()` is not.
- */
-async function pressGrantAccess(): Promise<unknown> {
-  const tab = await browser.tabs.create({ url: browser.runtime.getURL(POPUP_PATH), active: false });
   try {
-    const button = await poll(
-      () =>
-        Array.from(popupView()?.document.querySelectorAll('button') ?? []).find(
-          (candidate) => textOf(candidate) === 'Grant access',
-        ) ?? null,
-      40,
-    );
-    const view = popupView();
-    if (!button || !view) return { error: 'the popup shows no Grant access' };
-    const unhandled: string[] = [];
-    view.addEventListener('unhandledrejection', (event) => {
-      unhandled.push(describeReason(event.reason));
-    });
-    const banner = button.parentElement;
-    button.click();
-    const failure = await poll(() => textOf(banner?.querySelector('[role="alert"]')) || null, 12);
-    return { failure: failure ?? '', rejections: unhandled };
+    return await askPage(page, probe);
   } finally {
     if (tab.id !== undefined) await browser.tabs.remove(tab.id);
   }
@@ -127,46 +75,41 @@ async function removeProviderAccess(): Promise<unknown> {
 
 interface OpenPopup {
   tabId: number | undefined;
-  view: Window;
   /** The meeting tabs the popup showed when it was frozen, in the order of its cards. */
   tabIds: number[];
-  /** What the popup's page left unhandled since it was opened. */
-  rejections: string[];
 }
 
 export function createPopupProbes(
   manager: Pick<RecordingManager, 'tabs'>,
 ): Record<string, () => Promise<unknown>> {
   let open: OpenPopup | null = null;
-  const rejections = () => open?.rejections ?? [];
   return {
     // Show file in the newest recording's row of the popup, and what the row says then.
-    'popup:show-file': () => pressRecordingButton('Show file'),
-    'popup:recording-row': () => pressRecordingButton(null),
-    'popup:retry-save': () => pressRecordingButton('Retry save'),
+    'popup:show-file': () =>
+      askInNewTab('popup', { pageProbe: 'recording-row', label: 'Show file' }),
+    'popup:recording-row': () => askInNewTab('popup', { pageProbe: 'recording-row', label: null }),
+    'popup:retry-save': () =>
+      askInNewTab('popup', { pageProbe: 'recording-row', label: 'Retry save' }),
     // The text of the popup's cards: a meeting tab's card says what the recorder is doing there.
-    'popup:cards': readCards,
+    'popup:cards': () => askInNewTab('popup', { pageProbe: 'cards' }),
+    // Presses Grant access in the popup's banner, and returns what the banner says within 3 s
+    // and what the page left unhandled.
+    'popup:press-grant-access': () => askInNewTab('popup', { pageProbe: 'grant-access' }),
+    // The lines of the Options page's footer.
+    'options:footer': () => askInNewTab('options', { pageProbe: 'footer' }),
     // Opens the popup once it shows a card for every meeting tab, and stops its refresh timers,
     // so its cards stay as they were: a click on one then comes before the next refresh would.
     'popup:open-frozen': async () => {
       const tab = await browser.tabs.create({
-        url: browser.runtime.getURL(POPUP_PATH),
+        url: browser.runtime.getURL('/popup.html'),
         active: false,
       });
-      const view = await poll(() => {
-        const candidate = popupView();
-        const count = manager.tabs().length;
-        return candidate && count > 0 && tabCards(candidate).length === count ? candidate : null;
-      }, 40);
-      if (!view) return { error: 'the popup showed no card for every meeting tab' };
-      const last = view.setTimeout(() => undefined, 0);
-      for (let id = 1; id <= last; id++) view.clearInterval(id);
-      open = { tabId: tab.id, view, tabIds: manager.tabs().map((t) => t.tabId), rejections: [] };
-      const unhandled = open.rejections;
-      view.addEventListener('unhandledrejection', (event) => {
-        unhandled.push(describeReason(event.reason));
-      });
-      return { cards: open.tabIds.length };
+      const count = await poll(() => manager.tabs().length || null, 40);
+      if (count === null) return { error: 'the popup showed no card for every meeting tab' };
+      const tabIds = manager.tabs().map((t) => t.tabId);
+      const answer = await askPage('popup', { pageProbe: 'freeze', count });
+      if (!isFailure(answer)) open = { tabId: tab.id, tabIds };
+      return answer;
     },
     // Once the background has lost a meeting tab whose card the frozen popup still shows, presses
     // that card's first button, and returns what the popup says within 3 s.
@@ -179,39 +122,14 @@ export function createPopupProbes(
         return lost === -1 ? null : lost;
       }, 40);
       if (index === null) return { error: 'no meeting tab went away' };
-      const button = tabCards(popup.view)[index]?.querySelector('button');
-      if (!button) return { error: 'the lost tab has no card with a button' };
-      button.click();
-      const failure = await poll(
-        () =>
-          textOf(
-            popup.view.document.querySelector('main > section:first-of-type > [role="alert"]'),
-          ) || null,
-        12,
-      );
-      return { button: textOf(button), failure: failure ?? '', rejections: rejections() };
+      return askPage('popup', { pageProbe: 'press-card', index });
     },
     // Presses Diagnostics and returns the button's label and what the popup says within 3 s.
     'popup:press-diagnostics': async () => {
-      const popup = open;
-      if (!popup) return { error: 'no popup is open (popup:open-frozen)' };
-      const header = popup.view.document.querySelector('header');
-      const button = Array.from(header?.querySelectorAll('button') ?? []).find(
-        (candidate) => textOf(candidate) === 'Diagnostics',
-      );
-      if (!button) return { error: 'the popup has no Diagnostics button' };
-      button.click();
-      const failure = await poll(
-        () =>
-          textOf(button) === 'Copied'
-            ? ''
-            : textOf(popup.view.document.querySelector('main > [role="alert"]')) || null,
-        12,
-      );
-      return { label: textOf(button), failure: failure ?? '', rejections: rejections() };
+      if (!open) return { error: 'no popup is open (popup:open-frozen)' };
+      return askPage('popup', { pageProbe: 'press-diagnostics' });
     },
     'permissions:remove-providers': removeProviderAccess,
-    'popup:press-grant-access': pressGrantAccess,
     'popup:close': async () => {
       const tabId = open?.tabId;
       open = null;

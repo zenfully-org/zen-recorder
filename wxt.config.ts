@@ -101,7 +101,12 @@ export default defineConfig({
       description: getProjectTexts().description,
       // Each one is justified in docs/store/permissions.md, which its test keeps in step.
       permissions: [...getManifestPermissions(), ...target.permissions],
-      host_permissions: getProviderCatalog().flatMap((provider) => provider.origins),
+      host_permissions: [
+        ...getProviderCatalog().flatMap((provider) => provider.origins),
+        // Chrome's background puts the content scripts into the tabs open at an update, and needs
+        // their addresses for that: in a test build, the fixture's too.
+        ...(E2E && target.permissions.includes('scripting') ? FIXTURE_MATCHES : []),
+      ],
       // The meeting services' pages only (and the fixture's in a test build): the file's URL names
       // the extension's per-install id.
       web_accessible_resources: [

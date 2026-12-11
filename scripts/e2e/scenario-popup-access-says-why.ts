@@ -8,9 +8,12 @@
  * `permissions.request` ("may only be called from a user input handler"), and the banner must say
  * so. The test browser may not open the extension's pages, so the background opens the popup's page
  * in a tab, clicks and reads it (the `popup:*` probes of test builds).
+ *
+ * Firefox only: Chrome grants the services' sites when the extension is installed, and the
+ * extension cannot take back a site its manifest requires.
  */
 import { z } from 'zod';
-import { openMeeting, probe } from './harness';
+import { E2E_BROWSER, openMeeting, probe } from './harness';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
 import { meetingUrl } from './targets';
 
@@ -27,6 +30,10 @@ export async function scenarioPopupAccessSaysWhy({
   console.log(
     `▶ ${target.id} scenario 68: the popup's Grant access fails → its banner says why, nothing left unhandled`,
   );
+  if (E2E_BROWSER !== 'firefox') {
+    console.log("  skipped: Chrome grants the services' sites at install, for good");
+    return;
+  }
   const page = await openMeeting(browser, meetingUrl(target));
   const removedAnswer = await probe(page, 'permissions:remove-providers');
   const removed = removedSchema.safeParse(removedAnswer);

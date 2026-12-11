@@ -5,11 +5,16 @@
  * command), which never sees them. An `nsITextInputProcessor` in the browser window sends trusted
  * key events to the selected tab's page, and from there they reach the window's `<key>` like a
  * real key press.
+ *
+ * Chrome has no such way in: it handles an extension's shortcut in the browser's own accelerators,
+ * and the DevTools protocol's key events (Puppeteer's keyboard), headless or not, reach only the
+ * page. A scenario reads `CAN_PRESS_SHORTCUTS` and leaves the shortcut out there.
  */
-import { Browser } from 'puppeteer';
 import { e2eBrowser } from './e2e-browser';
 import { evaluateInChrome } from './evaluate-in-chrome';
-import { pressShortcutInChrome } from './press-shortcut-in-chrome';
+
+/** Whether the run can press an extension's shortcut in its browser (Firefox only). */
+export const CAN_PRESS_SHORTCUTS = e2eBrowser() === 'firefox';
 
 /** One key of a shortcut, as `KeyboardEvent` takes it; `keyCode` names a `KeyboardEvent.DOM_VK_*`. */
 export interface ShortcutKey {
@@ -40,11 +45,7 @@ export function shortcutKeys(shortcut: string): ShortcutKey[] {
 
 /** Presses `shortcut` in the browser window, its keys down in order and up in reverse. */
 export async function pressShortcut(browser: object, shortcut: string): Promise<void> {
-  if (e2eBrowser() === 'chrome') {
-    if (!(browser instanceof Browser))
-      throw new Error('Chrome is driven through a Puppeteer browser');
-    return pressShortcutInChrome(browser, shortcut);
-  }
+  if (!CAN_PRESS_SHORTCUTS) throw new Error(`the run cannot press ${shortcut} in this browser`);
   const keys = JSON.stringify(shortcutKeys(shortcut));
   await evaluateInChrome(
     browser,

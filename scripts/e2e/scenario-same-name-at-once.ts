@@ -13,6 +13,7 @@ import {
   inspectWebm,
   listWebm,
   newRecordings,
+  numberedName,
   openMeeting,
   pageDiagnostics,
   pressCardButton,
@@ -102,11 +103,11 @@ export async function scenarioSameNameAtOnce({ browser, target }: ScenarioContex
       console.log(`    ffprobe: ${ffprobe(file)}`);
       if (!(info.durationS > 3)) throw new Error(`file too short: ${info.durationS} s`);
     }
-    // Shortest first: `name.webm`, then the uniquified `name(1).webm`.
+    // Shortest first: `name.webm`, then the uniquified `name(1).webm` (Chrome: `name (1).webm`).
     const names = files.map((file) => path.basename(file)).sort((a, b) => a.length - b.length);
     expectEqual(names.length, 2, `files saved for two recordings started at ${minute}`);
     const [plain, numbered] = names;
-    expectEqual(numbered, plain?.replace(/\.webm$/, '(1).webm'), 'name of the second file');
+    expectEqual(numbered, plain && numberedName(plain, 1), 'name of the second file');
     for (const recording of finished) expectEqual(recording.status, 'saved', recording.id);
   } finally {
     await probe(first, 'settings:video-on');

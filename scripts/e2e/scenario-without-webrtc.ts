@@ -13,6 +13,8 @@
  * scenario records the call and checks that the file has its video, the microphone (1 kHz) and
  * the other participant (440 Hz). Where the real service needs WebRTC to call at all, the fake
  * page's join stops after the microphone, as the service's would.
+ *
+ * Firefox only: Chrome has no setting that takes `RTCPeerConnection` away.
  */
 import path from 'node:path';
 import type { Browser, Page } from 'puppeteer';
@@ -20,6 +22,7 @@ import {
   assertAudioWorks,
   currentRecordingId,
   describeWebm,
+  E2E_BROWSER,
   EXTENSION_DIR,
   inspectWebm,
   launch,
@@ -91,6 +94,10 @@ export async function scenarioWithoutWebRtc({ target }: ScenarioContext): Promis
   console.log(
     `▶ ${target.id} scenario 79: WebRTC switched off → the recorder runs, hears the microphone${target.joinsWithoutWebRtc ? ' and records the call' : ''}`,
   );
+  if (E2E_BROWSER !== 'firefox') {
+    console.log('  skipped: only Firefox has a setting that switches WebRTC off');
+    return;
+  }
   const browser = await launch({ prefs: { 'media.peerconnection.enabled': false } });
   try {
     await browser.installExtension(EXTENSION_DIR);

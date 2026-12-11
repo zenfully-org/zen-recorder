@@ -59,6 +59,12 @@ export interface BridgeLinkOptions<P extends MessagePortLike = MessagePortLike> 
    * from the content script's world in a detail, so its bridge puts it in a `MessageEvent`'s ports.
    */
   connectEvent?: (type: string, port: P) => Event;
+  /**
+   * Whether the extension this bridge belongs to still runs (true when left out). Chrome keeps an
+   * old bridge's script running after an update, without its extension: it answers no ping, so the
+   * recorder takes the port of the bridge that replaced it.
+   */
+  alive?: () => boolean;
 }
 
 const pingSchema = z.object({ kind: z.literal('ping') });
@@ -85,7 +91,7 @@ export function createBridgeLink<P extends MessagePortLike>(
       return;
     }
     // Only the recorder holds the other end of this port.
-    channel?.port1.postMessage({ ns: namespace, kind: 'pong' });
+    if (options.alive?.() !== false) channel?.port1.postMessage({ ns: namespace, kind: 'pong' });
   };
 
   const connect = (): void => {

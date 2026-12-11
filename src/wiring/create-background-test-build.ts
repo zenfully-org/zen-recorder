@@ -8,6 +8,7 @@
 import type { Browser } from 'wxt/browser';
 import { browser } from '#imports';
 import type { DiagnosticsLog } from '@/lib/background/create-diagnostics-log';
+import type { ObjectUrls } from '@/lib/background/create-offscreen-object-urls';
 import type { RecordingManager } from '@/lib/background/create-recording-manager';
 import { createTabPortFaults } from '@/lib/background/create-tab-port-faults';
 import type { ShowSavedFileDeps } from '@/lib/background/show-saved-file';
@@ -40,6 +41,8 @@ interface BackgroundProbeDeps {
   closedTabs: ClosedTabs;
   /** The meeting events, for the run to read what a recording's notes will be built from. */
   events: EventStore;
+  /** Where the background makes the object URLs it downloads from (`createBackgroundPlatform`). */
+  objectUrls: ObjectUrls;
 }
 
 export interface BackgroundTestBuild {
@@ -59,10 +62,6 @@ const armProbe = (arm: () => void) => async () => {
   arm();
   return { armed: true };
 };
-
-/** One of the extension's pages: `extension.getViews` is typed as returning empty objects. */
-const isPageWindow = (view: unknown): view is Window =>
-  typeof view === 'object' && view !== null && 'document' in view && 'location' in view;
 
 /** Takes the newest recording's download out of the list, as clearing it in the Library does. */
 async function forgetNewestDownload(store: ChunkStore): Promise<unknown> {
@@ -92,8 +91,8 @@ function createFileManagerLog() {
 }
 
 /** A small file saved through the downloads API, as the person downloads anything. */
-async function saveOtherDownload(): Promise<unknown> {
-  const url = URL.createObjectURL(new Blob(['not a recording'], { type: 'text/plain' }));
+async function saveOtherDownload(objectUrls: ObjectUrls): Promise<unknown> {
+  const url = await objectUrls.create(new Blob(['not a recording'], { type: 'text/plain' }));
   try {
     const id = await browser.downloads.download({
       url,
@@ -108,31 +107,8 @@ async function saveOtherDownload(): Promise<unknown> {
     }
     return { error: `download ${id} did not complete` };
   } finally {
-    URL.revokeObjectURL(url);
+    objectUrls.revoke(url);
   }
-}
-
-/** The lines of the Options page's footer: the background opens the page, reads it, closes it. */
-async function readOptionsFooter(): Promise<unknown> {
-  await browser.runtime.openOptionsPage();
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const view = browser.extension
-      .getViews({ type: 'tab' })
-      .filter(isPageWindow)
-      .find(
-        (candidate) =>
-          candidate.location.pathname.endsWith('/options.html') &&
-          candidate.document.querySelector('main h1') !== null,
-      );
-    if (view) {
-      const footer = view.document.querySelector('footer');
-      const lines = footer ? Array.from(footer.children, (line) => line.textContent ?? '') : null;
-      view.close();
-      return { footer: lines };
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  return { error: 'the Options page did not open' };
 }
 
 /** Whether a streaming remux can use OPFS from the background's (moz-extension) page. */
@@ -249,7 +225,10 @@ async function readNewestEvents(store: ChunkStore, events: EventStore): Promise<
 }
 
 /** The download list as the extension sees it, and what Show file revealed. */
-function downloadProbes(store: ChunkStore, revealed: readonly string[]): Probes {
+function downloadProbes(
+  { store, objectUrls }: Pick<BackgroundProbeDeps, 'store' | 'objectUrls'>,
+  revealed: readonly string[],
+): Probes {
   return {
     'downloads:forget-newest': () => forgetNewestDownload(store),
     // Firefox's download list as the extension sees it in this browser session.
@@ -260,7 +239,7 @@ function downloadProbes(store: ChunkStore, revealed: readonly string[]): Probes 
         state: item.state,
       })),
     }),
-    'downloads:save-other': saveOtherDownload,
+    'downloads:save-other': () => saveOtherDownload(objectUrls),
     'downloads:revealed': async () => ({ revealed }),
   };
 }
@@ -282,7 +261,6 @@ export function createBackgroundTestBuild(base: ChunkStore, save: SaveBlob): Bac
       badge: readBadge,
       // What the popup's Diagnostics button copies: the test browser cannot open the popup.
       diagnostics: () => deps.diagnostics.list(),
-      'options:footer': readOptionsFooter,
       opfs: () => probeOpfs(deps),
       ...createSettingsProbes(saveSettings),
       ...storeProbes(faults),
@@ -307,7 +285,7 @@ export function createBackgroundTestBuild(base: ChunkStore, save: SaveBlob): Bac
       'save:hold-after-next-md': armProbe(() => hold.holdAfterNextSave('md')),
       'save:fail-next': armProbe(failure.failNextSave),
       'save:refuse-next-name': armProbe(refusal.refuseNextName),
-      ...downloadProbes(deps.store, fileManager.revealed),
+      ...downloadProbes(deps, fileManager.revealed),
     }),
   };
 }

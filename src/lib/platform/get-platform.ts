@@ -41,6 +41,12 @@ export interface Platform {
    * conversion it finds, when a browser converts otherwise.
    */
   canvasColour: VideoColorSpaceInit | null;
+  /**
+   * Who puts the content scripts into the tabs that were open before an install or an update:
+   * Firefox does it itself, Chrome leaves them without (an update mid-call left the meeting tab's
+   * recorder with no bridge), so the background does it there (`injectContentScripts`).
+   */
+  contentScriptsAfterUpdate: 'browser' | 'background';
 }
 
 /**
@@ -65,6 +71,7 @@ const PLATFORMS: Record<string, Platform> = {
     backgroundStopsWhenIdle: false,
     extensionScheme: 'moz-extension',
     canvasColour: FIREFOX_CANVAS_COLOUR,
+    contentScriptsAfterUpdate: 'browser',
   },
   chrome: {
     portMessages: 'json',
@@ -74,6 +81,7 @@ const PLATFORMS: Record<string, Platform> = {
     backgroundStopsWhenIdle: true,
     extensionScheme: 'chrome-extension',
     canvasColour: null,
+    contentScriptsAfterUpdate: 'background',
   },
 };
 

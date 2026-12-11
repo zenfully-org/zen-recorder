@@ -96,6 +96,8 @@ export async function runBridge(ctx: ContentScriptContext, options: BridgeOption
     createChannel: () => new MessageChannel(),
     pageWindow: Reflect.get(window, 'wrappedJSObject'),
     ...connectEventOf(platform),
+    // WXT reads `runtime.id`, which an old bridge's script loses when Chrome updates the extension.
+    alive: () => ctx.isValid,
   });
   const { messenger } = page;
   const bridge = createBridge({

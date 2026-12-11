@@ -70,10 +70,13 @@ gets each difference as an option or a dependency and never reads the browser's 
 | The audio tap's module | a `moz-extension:` URL | a `chrome-extension:` URL |
 | Whether an audio context may start | `navigator.getAutoplayPolicy` | no such API: the page's user activation decides |
 | The remux (Mediabunny) | loaded when a recording is saved | bundled with the background: a service worker cannot `import()`; `load-remux.chrome.ts` is the twin Chrome's build takes |
+| The colour space a canvas frame is converted with | BT.601 at limited range, which the encoder does not report: the file is tagged with it | the encoder's own report |
+| A refused file name | `downloads.download` throws `filename must not …` | it throws `Invalid filename`; both fall back to the dated name |
+| Content scripts in tabs open at an install or an update | Firefox injects them | Chrome does not: the background injects them (`injectContentScripts`, `scripting.executeScript`), each service's page hook before its bridge |
 
 The manifest differs too (`scripts/build/get-browser-manifest.ts`): Firefox's names the add-on's
 id and update settings, Chrome's carries the public key that fixes the extension's id for every
-install, and the `offscreen` permission.
+install, and the `offscreen` and `scripting` permissions.
 
 ## From the meeting to a file
 

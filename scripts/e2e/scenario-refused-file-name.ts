@@ -102,8 +102,8 @@ export async function scenarioRefusedFileName({ browser, target }: ScenarioConte
     if (!FALLBACK_NAME_RE.test(second.names[0] ?? '')) {
       throw new Error(`not the fallback name: ${JSON.stringify(second.names[0])}`);
     }
-    if (!second.lines.some((line) => line.includes('Firefox refused the file name'))) {
-      throw new Error('no "Firefox refused the file name" line in Diagnostics');
+    if (!second.lines.some((line) => line.includes('the browser refused the file name'))) {
+      throw new Error('no "the browser refused the file name" line in Diagnostics');
     }
   } finally {
     await probe(page, 'settings:video-on');
