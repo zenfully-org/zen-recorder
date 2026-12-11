@@ -7,6 +7,8 @@ import { getMeetDescriptor } from './get-meet-descriptor';
 
 const at = (pathname: string) => ({ hostname: 'meet.google.com', pathname, search: '', hash: '' });
 const meet = createFakeMeetPage(document);
+/** A provider whose clock stands at `now()` ms. */
+const providerAt = (now: () => number = () => 0) => createMeetProvider({ now });
 
 function callControls(): HTMLElement {
   const icon = document.createElement('i');
@@ -17,7 +19,7 @@ function callControls(): HTMLElement {
 
 describeProviderContract({
   descriptor: getMeetDescriptor(),
-  createProvider: createMeetProvider,
+  createProvider: () => providerAt(),
   pages: {
     landing: () => {
       document.title = 'Google Meet';
@@ -47,7 +49,7 @@ describe('createMeetProvider', () => {
   it('takes the meeting id from the URL and the title from the tab title', () => {
     document.body.replaceChildren();
     document.title = 'Weekly sync - Google Meet';
-    const provider = createMeetProvider();
+    const provider = providerAt();
     expect(provider.readMeeting({ location: at('/abc-defg-hij'), document })).toEqual({
       meetingId: 'abc-defg-hij',
       title: 'Weekly sync',
@@ -60,7 +62,7 @@ describe('createMeetProvider', () => {
     document.body.replaceChildren();
     meet.showCall({ others: [{ name: 'Ana' }] });
     document.title = 'Meet: Weekly sync';
-    const provider = createMeetProvider();
+    const provider = providerAt();
     const location = at('/meet/abc-defg-hij');
     expect(provider.readMeeting({ location, document })).toEqual({
       meetingId: 'abc-defg-hij',
@@ -78,19 +80,27 @@ describe('createMeetProvider', () => {
       document.body.replaceChildren();
       meet.showCall({ others: [{ name: 'Ana' }] });
       document.title = 'Weekly sync - Google Meet';
-      const read = createMeetProvider().readMeeting({ location: at(path), document });
+      const read = providerAt().readMeeting({ location: at(path), document });
       expect(read).toMatchObject({ meetingId: null, admitted: true });
     },
   );
 
-  it('relies on the microphone track for mute state', () => {
-    expect(createMeetProvider().readMicMuted).toBeUndefined();
+  it("reads the mute from Meet's microphone button: in Chrome the track the recorder follows stays on", () => {
+    document.body.replaceChildren();
+    const button = document.createElement('button');
+    button.setAttribute('data-is-muted', 'true');
+    const icon = document.createElement('i');
+    icon.className = 'google-symbols';
+    icon.textContent = 'mic_off';
+    button.append(icon);
+    document.body.append(button);
+    expect(providerAt().readMicMuted?.(document)).toBe(true);
   });
 
   it('sees who is in the call only once admitted to a meeting, counted by the people badge', () => {
     document.body.replaceChildren();
     meet.showCall({ others: [{ name: 'Ana' }, { name: 'Ben' }] });
-    const provider = createMeetProvider();
+    const provider = providerAt();
     expect(provider.readPresence({ location: at('/landing'), document })).toBeNull();
     expect(provider.readPresence({ location: at('/abc-defg-hij'), document })).toMatchObject({
       participants: [
@@ -108,7 +118,8 @@ describe('createMeetProvider', () => {
 });
 
 describe('createMeetProvider, the people in the call', () => {
-  const read = () => createMeetProvider().readMeeting({ location: at('/abc-defg-hij'), document });
+  const read = (provider = providerAt()) =>
+    provider.readMeeting({ location: at('/abc-defg-hij'), document });
 
   /** In the call, with Meet's people badge counting `people` (the user included) when given. */
   function inCall(people?: string) {
@@ -132,9 +143,46 @@ describe('createMeetProvider, the people in the call', () => {
     expect(read()).toMatchObject({ admitted: true, remoteParticipants: others });
   });
 
-  it('leaves the count to the remote audio when the page shows none', () => {
+  // Meet draws its people badge after the call screen: none, then 0, then the count, 1-2 s after
+  // admission (2026-12-11). Read as unknown, the remote audio decided, and Meet connects its audio
+  // slots before anyone joins: a recording started with the user alone in the call.
+  it.each([
+    ['no people badge yet', undefined],
+    ['a people badge that reads 0', '0'],
+  ])('counts nobody else for 10 s after admission while Meet shows %s', (_, people) => {
+    let now = 50_000;
+    const provider = providerAt(() => now);
+    inCall(people);
+    expect(read(provider)).toMatchObject({ admitted: true, remoteParticipants: 0 });
+    now += 9_999;
+    expect(read(provider)).toMatchObject({ admitted: true, remoteParticipants: 0 });
+    now += 1;
+    expect(read(provider)).toMatchObject({ admitted: true, remoteParticipants: null });
+  });
+
+  it('leaves the count to the remote audio once a call has shown no people badge for 10 s', () => {
+    let now = 0;
+    const provider = providerAt(() => now);
     inCall();
-    expect(read()).toMatchObject({ admitted: true, remoteParticipants: null });
+    read(provider);
+    now = 10_000;
+    expect(read(provider)).toMatchObject({ admitted: true, remoteParticipants: null });
+    inCall('3');
+    expect(read(provider)).toMatchObject({ admitted: true, remoteParticipants: 2 });
+  });
+
+  it('waits for the people badge again at the next admission', () => {
+    let now = 0;
+    const provider = providerAt(() => now);
+    inCall();
+    read(provider);
+    now = 20_000;
+    meet.showLobby();
+    document.body.replaceChildren();
+    expect(read(provider)).toMatchObject({ admitted: false, remoteParticipants: null });
+    now = 25_000;
+    inCall();
+    expect(read(provider)).toMatchObject({ admitted: true, remoteParticipants: 0 });
   });
 
   it('counts no one before the user is let in', () => {
