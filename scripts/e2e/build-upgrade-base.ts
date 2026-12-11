@@ -37,7 +37,6 @@ function fetchCommit(commit: string): void {
   run('git', ['fetch', '--no-tags', ...(shallow ? ['--depth=1'] : []), 'origin', commit]);
 }
 
-/** The release to update from: its name for the log, and its built extension. */
 /** Whether the commit's code base builds for Chrome. */
 function buildsForChrome(commit: string): boolean {
   try {
@@ -48,6 +47,10 @@ function buildsForChrome(commit: string): boolean {
   }
 }
 
+/**
+ * The release to update from: its name for the log, and its built extension, or `dir: null` in
+ * Chrome when that release has no Chrome build yet.
+ */
 export function buildUpgradeBase(): { name: string; dir: string | null } {
   const pinned = process.env['E2E_UPGRADE_FROM'];
   const base = pinned

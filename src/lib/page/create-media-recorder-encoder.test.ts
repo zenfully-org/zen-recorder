@@ -53,22 +53,57 @@ describe('createMediaRecorderEncoder', () => {
     ]);
   });
 
-  it('reports a Blob it could not read as an error, and goes on with the next', async () => {
-    const { factory, chunks, errors, encoder, options } = setup({}, 'bytes');
-    encoder.start(new MediaStream(), options);
+  // The chunks concatenate into the file: one missing leaves a hole, or a file without its header
+  // when it is the first. What was handed over stays a whole file, and the error restarts the
+  // recording.
+  it.each([
+    ['an Error', new Error('the Blob could not be read'), 'the Blob could not be read'],
+    ['another value', 'NotReadableError', 'NotReadableError'],
+  ])(
+    'hands over nothing after a Blob it could not read (%s), reports it once, and stops',
+    async (_name, reason, message) => {
+      const { factory, chunks, errors, encoder, options } = setup({}, 'bytes');
+      encoder.start(new MediaStream(), options);
+      const instance = factory.instances[0];
+      if (!instance) throw new Error('no instance');
+      instance.emitData(3);
+      instance.emitBlob(createUnreadableBlob(reason));
+      instance.emitData(2);
+      instance.emitBlob(createUnreadableBlob(new Error('not read at all')));
+
+      await encoder.stop();
+
+      expect(errors.map((e) => e.message)).toEqual([message]);
+      expect(chunks.map((c) => [c.seq, chunkBlob(c).size])).toEqual([[0, 3]]);
+    },
+  );
+
+  it('reports a chunk the session could not take, hands over nothing after it, and still stops', async () => {
+    const factory = createFakeMediaRecorder();
+    const taken: number[] = [];
+    const errors: string[] = [];
+    const encoder = createMediaRecorderEncoder({
+      MediaRecorder: factory.Ctor,
+      now: () => 0,
+      audioClock: () => 0,
+      payload: 'bytes',
+      onChunk: (chunk) => {
+        if (chunk.seq === 1) throw new Error('the sender refused it');
+        taken.push(chunk.seq);
+      },
+      onError: (error) => errors.push(error.message),
+    });
+    encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 3000 });
     const instance = factory.instances[0];
     if (!instance) throw new Error('no instance');
-    instance.emitBlob(createUnreadableBlob(new Error('the Blob could not be read')));
-    instance.emitBlob(createUnreadableBlob('NotReadableError'));
-    instance.emitData(2);
+    instance.emitData(3);
+    instance.emitData(3);
+    instance.emitData(3);
 
-    await encoder.stop();
+    await expect(encoder.stop()).resolves.toBeUndefined();
 
-    expect(errors.map((e) => e.message)).toEqual([
-      'the Blob could not be read',
-      'NotReadableError',
-    ]);
-    expect(chunks.map((c) => [c.seq, chunkBlob(c).size])).toEqual([[2, 2]]);
+    expect(taken).toEqual([0]);
+    expect(errors).toEqual(['the sender refused it']);
   });
 
   it('starts a recorder with the preferred mime type, bitrate and timeslice', () => {

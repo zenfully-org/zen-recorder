@@ -31,7 +31,9 @@ export async function injectContentScripts(deps: InjectContentScriptsDeps): Prom
   for (const script of deps.scripts) {
     const name = script.files.join(', ');
     const tabs = await deps.queryTabs(script.matches).catch((error: unknown) => {
-      deps.warn(`could not list the tabs for ${name} after the update: ${describeError(error)}`);
+      deps.warn(
+        `could not list the tabs for ${name} at the install or update: ${describeError(error)}`,
+      );
       return [];
     });
     for (const tabId of tabs) {
@@ -45,7 +47,7 @@ export async function injectContentScripts(deps: InjectContentScriptsDeps): Prom
         injected += 1;
       } catch (error) {
         deps.warn(
-          `could not put ${name} into tab ${tabId} after the update: ${describeError(error)}`,
+          `could not put ${name} into tab ${tabId} at the install or update: ${describeError(error)}`,
         );
       }
     }

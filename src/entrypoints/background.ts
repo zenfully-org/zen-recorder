@@ -252,9 +252,9 @@ export default defineBackground({
     });
 
     getSettingsItem().watch((settings) => manager.broadcastSettings(parseSettings(settings)));
-    browser.runtime.onInstalled.addListener(() => {
+    browser.runtime.onInstalled.addListener(({ reason }) => {
       void navigator.storage?.persist?.().catch(() => undefined);
-      afterInstall(warn).catch((error: unknown) => warn('after the install:', error));
+      afterInstall(reason, warn).catch((error: unknown) => warn('after the install:', error));
     });
     note('info', `background started (${browser.runtime.getManifest().version})`);
     console.info('[zen-recorder] background ready');

@@ -41,11 +41,18 @@ export interface MediaRecorderEncoderDeps {
   /**
    * A chunk's bytes as the recorder's Blob (the default) or read into a `Uint8Array`
    * (`ChunkPayload`): read in the order the recorder gave them, and `stop` waits for the last.
+   * Bytes that could not be read or handed over end what the recording hands over: the chunks
+   * concatenate into the file, and a missing one would leave a hole in it, or a file without its
+   * header when it is the first. `onError` hears of it once, and the session restarts the
+   * recording.
    */
   payload?: ChunkPayload;
   onChunk: (chunk: EncodedChunk) => void;
   onError: (error: Error) => void;
 }
+
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
 
 export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Encoder {
   const preferred = pickMimeType((t) => deps.MediaRecorder.isTypeSupported(t));
@@ -55,6 +62,8 @@ export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Enco
   let stopped: Promise<void> | null = null;
   /** The chunks still being read into bytes, in order (`payload: 'bytes'`). */
   let reading: Promise<void> = Promise.resolve();
+  /** A chunk's bytes could not be read or handed over: nothing after it is (`payload: 'bytes'`). */
+  let broken = false;
   const clock = createAudioFileClock(deps.audioClock);
 
   return {
@@ -78,19 +87,20 @@ export function createMediaRecorderEncoder(deps: MediaRecorderEncoderDeps): Enco
           return;
         }
         const blob = event.data;
-        reading = reading.then(() =>
-          blob.arrayBuffer().then(
-            (buffer) => deps.onChunk({ ...header, bytes: new Uint8Array(buffer) }),
-            (error: unknown) =>
-              deps.onError(error instanceof Error ? error : new Error(String(error))),
-          ),
-        );
+        reading = reading
+          .then(async () => {
+            if (broken) return;
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            deps.onChunk({ ...header, bytes });
+          })
+          .catch((error: unknown) => {
+            broken = true;
+            deps.onError(asError(error));
+          });
       });
       instance.addEventListener('error', (event) => {
         const error: unknown = 'error' in event ? event.error : undefined;
-        deps.onError(
-          error instanceof Error ? error : new Error(String(error ?? 'MediaRecorder error')),
-        );
+        deps.onError(asError(error ?? 'MediaRecorder error'));
       });
       instance.start(options.timesliceMs);
       clock.start();

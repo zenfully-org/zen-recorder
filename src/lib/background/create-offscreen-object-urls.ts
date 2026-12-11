@@ -79,8 +79,9 @@ export function createOffscreenObjectUrls<P, T>(deps: OffscreenObjectUrlsDeps<P,
       if (!document) throw new Error('the offscreen document is not among the clients');
       const channel = deps.createChannel();
       return new Promise<string>((resolve, reject) => {
+        let gaveUp = false;
         const timer = deps.setTimeout(() => {
-          channel.port1.close();
+          gaveUp = true;
           reject(
             new Error(`the offscreen document made no object URL in ${ANSWER_WITHIN_MS / 1000} s`),
           );
@@ -88,9 +89,16 @@ export function createOffscreenObjectUrls<P, T>(deps: OffscreenObjectUrlsDeps<P,
         channel.port1.addEventListener('message', (event) => {
           const answer = answerSchema.safeParse(Reflect.get(event, 'data'));
           if (!answer.success) return;
-          deps.clearTimeout(timer);
           channel.port1.close();
-          resolve(answer.data.url);
+          const { url } = answer.data;
+          // No save uses a URL made after it gave up, and the URL would keep the Blob, a whole
+          // recording, alive while the document stays open.
+          if (gaveUp) {
+            document.postMessage({ type: 'revokeObjectURL', url }, []);
+            return;
+          }
+          deps.clearTimeout(timer);
+          resolve(url);
         });
         channel.port1.start();
         document.postMessage({ type: 'createObjectURL', blob }, [channel.port2]);

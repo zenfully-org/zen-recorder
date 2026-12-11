@@ -22,8 +22,8 @@ export interface BackgroundPlatform {
   keepAlive: KeepAlive;
   /** Reads a tab's Port message (`RecordingManagerDeps.decode`), where the Port needs it. */
   decode?: (raw: unknown) => unknown;
-  /** What the background does once the extension is installed or updated (`runtime.onInstalled`). */
-  afterInstall: (warn: (message: string) => void) => Promise<void>;
+  /** What the background does on `runtime.onInstalled`, for the reason it gives. */
+  afterInstall: (reason: string, warn: (message: string) => void) => Promise<void>;
 }
 
 /**
@@ -50,8 +50,13 @@ async function tabsMatching(matches: string[]): Promise<number[]> {
   });
 }
 
-/** Puts the manifest's content scripts into the open tabs they match (Chrome). */
-async function putContentScriptsIn(warn: (message: string) => void): Promise<void> {
+/**
+ * Puts the manifest's content scripts into the open tabs they match (Chrome), once the extension
+ * is installed or updated. A browser update restarts the browser, and the tabs it restores load
+ * the scripts themselves.
+ */
+async function putContentScriptsIn(reason: string, warn: (message: string) => void): Promise<void> {
+  if (reason !== 'install' && reason !== 'update') return;
   const injected = await injectContentScripts({
     scripts: parseContentScripts(browser.runtime.getManifest().content_scripts),
     queryTabs: tabsMatching,

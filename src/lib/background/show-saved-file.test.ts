@@ -30,8 +30,8 @@ describe('showSavedFile', () => {
     // The next session's first download takes the id the recording was saved under.
     await save(downloads, 'invoice.pdf');
     await expect(showSavedFile(filename, downloads.showDeps)).rejects.toThrow(
-      'the browser no longer lists it among its downloads (the list was cleared, or Firefox ' +
-        'restarted: it forgets them), so the download folder opened instead. It was saved as ' +
+      'the browser no longer lists it among its downloads (the list was cleared, or the ' +
+        'browser forgot it when it restarted), so the download folder opened instead. It was saved as ' +
         '/downloads/zen-recorder/standup.webm',
     );
     expect(downloads.revealed).toEqual(['/downloads']);

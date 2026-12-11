@@ -103,6 +103,27 @@ describe('createOffscreenObjectUrls', () => {
     await outcome;
   });
 
+  // A URL nobody saves keeps its Blob, a whole recording, alive as long as the document is open.
+  it('revokes a URL the document makes after the 10 s, for the save that gave up', async () => {
+    let reply: FakePort | undefined;
+    const { urls, document } = setup({
+      answer: (_data, port) => {
+        reply = port;
+      },
+    });
+
+    const made = urls.create(new Blob(['x']));
+    const outcome = expect(made).rejects.toThrow('made no object URL in 10 s');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await outcome;
+    reply?.postMessage({ url: 'blob:chrome-extension://x/late' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(document.received.slice(1)).toEqual([
+      { type: 'revokeObjectURL', url: 'blob:chrome-extension://x/late' },
+    ]);
+  });
+
   it('asks the document to revoke a URL, and shrugs when it is gone', async () => {
     const { urls, document } = setup({ open: true });
 

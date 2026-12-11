@@ -64,15 +64,15 @@ describe('injectContentScripts', () => {
     expect(await run()).toBe(2);
     expect(injected.map((injection) => injection.tabId)).toEqual([7, 7]);
     expect(warnings).toEqual([
-      'could not put meet-hook.js into tab 4 after the update: Cannot access contents of the page',
-      'could not put meet.js into tab 4 after the update: Cannot access contents of the page',
+      'could not put meet-hook.js into tab 4 at the install or update: Cannot access contents of the page',
+      'could not put meet.js into tab 4 at the install or update: Cannot access contents of the page',
     ]);
   });
 
   it('says what a failure that is no Error says', async () => {
     const { warnings, run } = setup({ [MEET.join(',')]: [], [ZOOM.join(',')]: [9] }, () => 'gone');
     expect(await run()).toBe(0);
-    expect(warnings).toEqual(['could not put zoom.js into tab 9 after the update: gone']);
+    expect(warnings).toEqual(['could not put zoom.js into tab 9 at the install or update: gone']);
   });
 
   it('goes on past a query that fails', async () => {
@@ -80,8 +80,8 @@ describe('injectContentScripts', () => {
     expect(await run()).toBe(1);
     expect(injected.map((injection) => injection.files)).toEqual([['zoom.js']]);
     expect(warnings).toEqual([
-      'could not list the tabs for meet-hook.js after the update: tabs.query failed',
-      'could not list the tabs for meet.js after the update: tabs.query failed',
+      'could not list the tabs for meet-hook.js at the install or update: tabs.query failed',
+      'could not list the tabs for meet.js at the install or update: tabs.query failed',
     ]);
   });
 });
