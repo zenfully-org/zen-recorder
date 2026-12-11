@@ -9,6 +9,7 @@ import type { RecordingMeta, Settings } from '@/lib/types';
 import { buildHeaderOnlyWebm } from '@/test/build-header-only-webm';
 import { buildPageEncoderWebm } from '@/test/build-page-encoder-webm';
 import { createFakeDownloads } from '@/test/fakes/create-fake-downloads';
+import { createReadOnlyBlob } from '@/test/fakes/create-read-only-blob';
 import { type FinalizeDeps, finalizeRecording } from './finalize-recording';
 import { recoverOrphans } from './recover-orphans';
 
@@ -112,6 +113,30 @@ function firefoxSave() {
     saveBlobToDownloads(blob, path, { ...downloads.deps, pollMs: 1 }),
   );
   return { files: () => [...downloads.files.keys()], save };
+}
+
+/**
+ * The store as Chrome can hand its chunks back: Blobs that may only be read; the first
+ * `failures` reads of the last chunk fail. `reads` counts the calls to `getChunks`.
+ */
+function readOnlyStore(failures = 0) {
+  let reads = 0;
+  let left = failures;
+  const chunks: ChunkStore = {
+    ...store,
+    getChunks: async (recordingId) => {
+      reads += 1;
+      const stored = await store.getChunks(recordingId);
+      return await Promise.all(
+        stored.map(async (chunk, index) => {
+          const fails = index === stored.length - 1 && left > 0 ? 1 : 0;
+          left -= fails;
+          return { ...chunk, blob: createReadOnlyBlob(await chunk.blob.text(), fails) };
+        }),
+      );
+    },
+  };
+  return { chunks, reads: () => reads };
 }
 
 describe('finalizeRecording', () => {
@@ -691,5 +716,29 @@ describe('finalizeRecording after a background that stopped while it saved the f
       FILE,
       '/downloads/zen-recorder/2026-09-02_10-00_Standup(1).webm',
     ]);
+  });
+});
+
+describe('finalizeRecording on Chrome', () => {
+  afterEach(async () => store.close());
+
+  // Chrome kills the extension's process for a Blob built over a stored one whose registration it
+  // dropped, which a page going away right after its last chunk made happen.
+  it("builds the file from the chunks' bytes where the platform says so (Chrome)", async () => {
+    await seed();
+    const { chunks, reads } = readOnlyStore(1);
+    const remuxed: string[] = [];
+    const d = deps({
+      store: chunks,
+      copyChunks: true,
+      remux: async (blob, mimeType) => {
+        remuxed.push(await blob.text());
+        return remuxedTo(blob, mimeType);
+      },
+    });
+    const done = await finalizeRecording(d)(meta.id, { recovered: false });
+    expect(done?.status).toBe('saved');
+    expect(remuxed).toEqual(['c0c1']);
+    expect(reads()).toBe(2);
   });
 });

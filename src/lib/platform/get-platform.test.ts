@@ -22,6 +22,8 @@ describe('getPlatform', () => {
       },
       contentScriptsAfterUpdate: 'browser',
       processorTime: 'input-end',
+      // IndexedDB's Blobs are files on disk: the file is built from them at no cost in memory.
+      storedChunks: 'blobs',
     });
   });
 
@@ -37,6 +39,8 @@ describe('getPlatform', () => {
       // Chrome leaves the tabs open at an update without the new content scripts.
       contentScriptsAfterUpdate: 'background',
       processorTime: 'buffer-after-dispatch',
+      // A Blob built over a stored one whose registration Chrome dropped kills the extension.
+      storedChunks: 'bytes',
     });
   });
 

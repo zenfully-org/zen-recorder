@@ -25,6 +25,7 @@
 import { buildDownloadPath } from '@/lib/finalize/build-download-path';
 import type { SaveBlob } from '@/lib/finalize/create-save-queue';
 import { extensionForMimeType } from '@/lib/finalize/extension-for-mime-type';
+import { joinChunks } from '@/lib/finalize/join-chunks';
 import type { RemuxResult } from '@/lib/finalize/remux-webm';
 import type { SaveResult } from '@/lib/finalize/save-blob-to-downloads';
 import type { ChunkStore } from '@/lib/storage/open-chunk-store';
@@ -66,6 +67,12 @@ export interface FinalizeDeps {
   }) => void;
   onFailed?: (recordingId: string, message: string) => void;
   warn?: (message: string) => void;
+  /**
+   * Builds the file from the chunks' bytes rather than from the Blobs the store gives back
+   * (Chrome, `joinChunks`): Chrome kills the extension's process for a Blob built over a stored
+   * one whose registration it has dropped.
+   */
+  copyChunks?: boolean;
 }
 
 /** Where the save of each file of a recording remembers its download until it settles. */
@@ -196,10 +203,12 @@ export function finalizeRecording(
       const gap = chunks.findIndex((chunk, index) => chunk.seq !== index);
       if (gap !== -1) warn(`recording ${recordingId}: chunk sequence gap at index ${gap}`);
 
-      const raw = new Blob(
-        chunks.map((chunk) => chunk.blob),
-        { type: meta.mimeType },
-      );
+      const raw = await joinChunks({
+        blobs: chunks.map((chunk) => chunk.blob),
+        readAgain: async () => (await deps.store.getChunks(recordingId)).map((chunk) => chunk.blob),
+        type: meta.mimeType,
+        copy: deps.copyChunks === true,
+      });
       const remux = await deps.remux(raw, meta.mimeType);
       if (remux.empty) return await refuse(deps, recordingId, 'no-samples');
       if (!remux.remuxed) warn(`remux failed, saving raw file: ${remux.error ?? 'unknown'}`);

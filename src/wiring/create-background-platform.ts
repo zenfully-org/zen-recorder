@@ -23,6 +23,8 @@ export interface BackgroundPlatform {
   keepAlive: KeepAlive;
   /** Reads a tab's Port message (`RecordingManagerDeps.decode`), where the Port needs it. */
   decode?: (raw: unknown) => unknown;
+  /** Whether the finalize builds a file from its chunks' bytes (`FinalizeDeps.copyChunks`). */
+  copyChunks: boolean;
   /**
    * Listens for an install or an update and for a site granted again, and puts the content
    * scripts into the open tabs the browser leaves without them; `connected` names the tabs whose
@@ -158,6 +160,7 @@ export function createBackgroundPlatform(platform: Platform): BackgroundPlatform
     objectUrls,
     keepAlive,
     ...(platform.portMessages === 'json' ? { decode: decodePortMessage } : {}),
+    copyChunks: platform.storedChunks === 'bytes',
     watchOpenTabs: (connected, warn) => {
       if (platform.contentScriptsAfterUpdate === 'background') {
         browser.runtime.onInstalled.addListener(({ reason }) => {
