@@ -95,6 +95,55 @@ async function readFooter(view: Window): Promise<unknown> {
   return { footer: footer ? Array.from(footer.children, (line) => line.textContent ?? '') : null };
 }
 
+/**
+ * Once the popup shows a card for every meeting tab, stops its refresh timers, so its cards stay
+ * as they were: a click on one then comes before the next refresh would. From then on, `seen`
+ * holds the rejections the popup leaves unhandled.
+ */
+async function freezePopup(
+  view: Window,
+  count: number,
+  seen: { rejections: string[] },
+): Promise<unknown> {
+  const shown = await poll(() => (tabCards(view).length === count ? true : null), 40);
+  if (!shown) return { error: 'the popup showed no card for every meeting tab' };
+  const last = view.setTimeout(() => undefined, 0);
+  for (let id = 1; id <= last; id++) view.clearInterval(id);
+  seen.rejections = watchRejections(view);
+  return { cards: count };
+}
+
+/** Presses the button of the frozen popup's card `index`, and reads the failure it shows. */
+async function pressTabCard(view: Window, index: number, rejections: string[]): Promise<unknown> {
+  const button = tabCards(view)[index]?.querySelector('button');
+  if (!button) return { error: 'the lost tab has no card with a button' };
+  button.click();
+  const failure = await poll(
+    () =>
+      textOf(view.document.querySelector('main > section:first-of-type > [role="alert"]')) || null,
+    12,
+  );
+  return { button: textOf(button), failure: failure ?? '', rejections };
+}
+
+/** Presses the popup's Diagnostics button, and reads what it says then. */
+async function pressDiagnostics(view: Window, rejections: string[]): Promise<unknown> {
+  const header = view.document.querySelector('header');
+  const button = Array.from(header?.querySelectorAll('button') ?? []).find(
+    (candidate) => textOf(candidate) === 'Diagnostics',
+  );
+  if (!button) return { error: 'the popup has no Diagnostics button' };
+  button.click();
+  const failure = await poll(
+    () =>
+      textOf(button) === 'Copied'
+        ? ''
+        : textOf(view.document.querySelector('main > [role="alert"]')) || null,
+    12,
+  );
+  return { label: textOf(button), failure: failure ?? '', rejections };
+}
+
 /** Answers the page probes of the background's popup probes, in the page `view`. */
 export function servePageProbes(view: Window): void {
   // Built here, not when the module loads: nothing of this module runs in a build that never
@@ -109,7 +158,7 @@ export function servePageProbes(view: Window): void {
     z.object({ pageProbe: z.literal('footer') }),
   ]);
   const messageSchema = z.object({ page: z.string(), probe: requestSchema });
-  let rejections: string[] = [];
+  const seen: { rejections: string[] } = { rejections: [] };
 
   const run = async (request: z.infer<typeof requestSchema>): Promise<unknown> => {
     switch (request.pageProbe) {
@@ -121,44 +170,12 @@ export function servePageProbes(view: Window): void {
         return pressGrantAccess(view);
       case 'footer':
         return readFooter(view);
-      case 'freeze': {
-        // Once the popup shows a card for every meeting tab, its refresh timers stop, so its
-        // cards stay as they were: a click on one then comes before the next refresh would.
-        const shown = await poll(() => (tabCards(view).length === request.count ? true : null), 40);
-        if (!shown) return { error: 'the popup showed no card for every meeting tab' };
-        const last = view.setTimeout(() => undefined, 0);
-        for (let id = 1; id <= last; id++) view.clearInterval(id);
-        rejections = watchRejections(view);
-        return { cards: request.count };
-      }
-      case 'press-card': {
-        const button = tabCards(view)[request.index]?.querySelector('button');
-        if (!button) return { error: 'the lost tab has no card with a button' };
-        button.click();
-        const failure = await poll(
-          () =>
-            textOf(view.document.querySelector('main > section:first-of-type > [role="alert"]')) ||
-            null,
-          12,
-        );
-        return { button: textOf(button), failure: failure ?? '', rejections };
-      }
-      case 'press-diagnostics': {
-        const header = view.document.querySelector('header');
-        const button = Array.from(header?.querySelectorAll('button') ?? []).find(
-          (candidate) => textOf(candidate) === 'Diagnostics',
-        );
-        if (!button) return { error: 'the popup has no Diagnostics button' };
-        button.click();
-        const failure = await poll(
-          () =>
-            textOf(button) === 'Copied'
-              ? ''
-              : textOf(view.document.querySelector('main > [role="alert"]')) || null,
-          12,
-        );
-        return { label: textOf(button), failure: failure ?? '', rejections };
-      }
+      case 'freeze':
+        return freezePopup(view, request.count, seen);
+      case 'press-card':
+        return pressTabCard(view, request.index, seen.rejections);
+      case 'press-diagnostics':
+        return pressDiagnostics(view, seen.rejections);
     }
   };
 

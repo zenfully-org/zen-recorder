@@ -222,34 +222,6 @@ describe('createAudioTap', () => {
     expect(received[1]?.data.every((v) => v === 0.5)).toBe(true);
   });
 
-  it("stamps processor buffers from the first one's playbackTime, then by counting", async () => {
-    const { context, received, tap, processor } = setup();
-    await tap.ready;
-    context.advanceGraph(1);
-    processor()?.emitAudio(new Float32Array(16384));
-    // Later playbackTimes add the main thread's delay, which the page cannot know.
-    const lagging = processor();
-    if (!lagging) throw new Error('no processor');
-    lagging.delaySeconds = 0.3;
-    lagging.emitAudio(new Float32Array(16384));
-    expect(received.map((s) => s.frame)).toEqual([48_000, 64_384]);
-  });
-
-  it("stamps processor buffers from Chromium's playbackTime, a buffer after the page took the event", async () => {
-    const { context, received, tap, processor } = setup({
-      processorTime: 'buffer-after-dispatch',
-    });
-    await tap.ready;
-    context.advanceGraph(1);
-    const node = processor();
-    if (!node) throw new Error('no processor');
-    node.chromiumTime = true;
-    node.emitAudio(new Float32Array(16384));
-    node.delaySeconds = 0.3;
-    node.emitAudio(new Float32Array(16384));
-    expect(received.map((s) => s.frame)).toEqual([48_000, 64_384]);
-  });
-
   it('ignores a worklet message that is neither samples nor an answer', async () => {
     const { received, tap, node } = setup({ worklet: true });
     await tap.ready;
@@ -262,7 +234,7 @@ describe('createAudioTap', () => {
     const { context, tap } = setup({ worklet: 'fail' });
     await tap.ready;
     expect(tap.kind()).toBe('processor');
-    expect(context.processors.length).toBe(1);
+    expect(context.processors).toHaveLength(1);
   });
 
   it('attaches nothing when disposed before the worklet is ready', async () => {
@@ -314,7 +286,7 @@ describe('createAudioTap', () => {
       await settle();
       busy.render(new Float32Array(4096).fill(0.9));
       // Two buffers, the partial one, the answer, then the first of what came after the call.
-      expect(busy.queued.length).toBe(5);
+      expect(busy.queued).toHaveLength(5);
       expect(stopped.settled).toBe(false);
       busy.holdMessages = false;
       busy.deliver();
@@ -412,6 +384,35 @@ describe('createAudioTap', () => {
       await expect(tap.capture(true, ANY_PLACE)).resolves.toBeUndefined();
     });
   });
+});
+
+describe("createAudioTap, where a ScriptProcessor's buffers start on the graph", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Later playbackTimes add the main thread's delay, which the page cannot know.
+  it.each([
+    { browser: 'Gecko', time: 'input-end' },
+    { browser: 'Chromium', time: 'buffer-after-dispatch' },
+  ] as const)(
+    "stamps processor buffers from $browser's first playbackTime ($time), then by counting",
+    async ({ time }) => {
+      const { context, received, tap, processor } = setup({ processorTime: time });
+      await tap.ready;
+      context.advanceGraph(1);
+      const node = processor();
+      if (!node) throw new Error('no processor');
+      node.chromiumTime = time === 'buffer-after-dispatch';
+      node.emitAudio(new Float32Array(16384));
+      node.delaySeconds = 0.3;
+      node.emitAudio(new Float32Array(16384));
+      expect(received.map((s) => s.frame)).toEqual([48_000, 64_384]);
+    },
+  );
 });
 
 describe('createAudioTap on a page busy with long tasks', () => {

@@ -162,6 +162,17 @@ async function loadModule(
   return file !== null && (await load(file)) ? 'file' : null;
 }
 
+/**
+ * The graph frame a ScriptProcessor's first buffer starts at, from its event's `playbackTime`.
+ * Later `playbackTime`s add the page's lag (Gecko's first is free of it; Chromium's has the lag of
+ * the first event), so the buffers after the first are counted on from it.
+ */
+function firstFrameOf(event: AudioProcessingEvent, time: ProcessorTime = 'input-end'): number {
+  const { length, sampleRate } = event.inputBuffer;
+  const buffersAhead = time === 'buffer-after-dispatch' ? 2 : 1;
+  return Math.round(event.playbackTime * sampleRate) - buffersAhead * length;
+}
+
 export function createAudioTap(deps: AudioTapDeps): AudioTap {
   const { context } = deps;
   const bufferSize = deps.bufferSize ?? 16384;
@@ -203,16 +214,11 @@ export function createAudioTap(deps: AudioTapDeps): AudioTap {
 
   const attachProcessor = (): void => {
     const processor = context.createScriptProcessor(bufferSize, 1, 1);
-    /**
-     * Where the next buffer starts: later `playbackTime`s add the page's lag, so only the first is
-     * read (Gecko's is free of it; Chromium's has the lag of the first event).
-     */
+    /** Where the next buffer starts: only the first `playbackTime` is read (`firstFrameOf`). */
     let nextFrame: number | null = null;
     processor.onaudioprocess = (event) => {
       const data = new Float32Array(event.inputBuffer.getChannelData(0));
-      const ahead = deps.processorTime === 'buffer-after-dispatch' ? 2 : 1;
-      const frame =
-        nextFrame ?? Math.round(event.playbackTime * context.sampleRate) - ahead * data.length;
+      const frame = nextFrame ?? firstFrameOf(event, deps.processorTime);
       nextFrame = frame + data.length;
       emitCut({ data, frame, rate: context.sampleRate }, changes, { emit, apply: applyChanges });
       armIdleTimer();

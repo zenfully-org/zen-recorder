@@ -1,5 +1,6 @@
 import { ALL_FORMATS, AudioSampleSource, BlobSource, Input } from 'mediabunny';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPlatform } from '@/lib/platform/get-platform';
 import { chunkBlob } from '@/lib/protocol/chunk-blob';
 import { createFrameClock } from '@/lib/video/create-frame-clock';
 import { createFrameStats } from '@/lib/video/create-frame-stats';
@@ -753,47 +754,25 @@ describe('createWebCodecsEncoder colour tag', () => {
     vi.useRealTimers();
   });
 
-  // Firefox converts the canvas with BT.601 at limited range and reports BT.709 (a constant, the
-  // fake encoder's too): the file must name the conversion, not the report.
-  it.each(['vp9', 'vp8'] as const)(
-    'tags %s video with the conversion it is given, here BT.601 at limited range as Firefox converts the canvas',
-    async (codec) => {
-      const { encoder, stop, chunks, errors, run } = setup({
-        plan: { ...plan, codec },
-        canvasColour: {
-          primaries: 'bt709',
-          transfer: 'bt709',
-          matrix: 'smpte170m',
-          fullRange: false,
-        },
-      });
-      encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
-      await run(1500);
-      await stop();
-      expect(errors).toEqual([]);
-      const file = await parse(chunks);
-      // The pixels come from an sRGB canvas: BT.709 primaries, a BT.709-like transfer.
-      expect(file.video?.colorSpace).toEqual({
-        primaries: 'bt709',
-        transfer: 'bt709',
-        matrix: 'smpte170m',
-        fullRange: false,
-      });
-    },
-  );
-});
-
-describe("createWebCodecsEncoder without a conversion to name (the encoder's report is right)", () => {
-  afterEach(() => vi.useRealTimers());
-
-  it("tags the video with the encoder's own report", async () => {
-    const { encoder, stop, chunks, errors, run } = setup();
+  // Firefox converts the canvas with BT.601 at limited range and reports BT.709 whatever it did (a
+  // constant, the fake encoder's too): the file must name the conversion it is given, and only a
+  // browser that gives none (Chrome) keeps the encoder's report.
+  const firefox = getPlatform('firefox').canvasColour;
+  it.each([
+    ['vp9', firefox],
+    ['vp8', firefox],
+    ['vp9', null],
+  ] as const)('tags %s video with the conversion it is given (%o)', async (codec, canvasColour) => {
+    const { encoder, stop, chunks, errors, run } = setup({
+      plan: { ...plan, codec },
+      ...(canvasColour ? { canvasColour } : {}),
+    });
     encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
     await run(1500);
     await stop();
     expect(errors).toEqual([]);
     const file = await parse(chunks);
-    expect(file.video?.colorSpace).toMatchObject({ matrix: 'bt709' });
+    expect(file.video?.colorSpace).toMatchObject(canvasColour ?? { matrix: 'bt709' });
   });
 });
 

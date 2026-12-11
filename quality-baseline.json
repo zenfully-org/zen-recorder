@@ -88,7 +88,7 @@
   },
   "src/entrypoints/background.ts": {
     "main": {
-      "max-lines-per-function": 133
+      "max-lines-per-function": 132
     }
   },
   "src/entrypoints/popup/App.tsx": {
@@ -154,13 +154,7 @@
   },
   "src/lib/page/create-audio-tap.test.ts": {
     "arrow#1": {
-      "max-lines-per-function": 262
-    },
-    "arrow#1 > arrow#12": {
-      "prefer-specific-assertions": 1
-    },
-    "arrow#1 > arrow#16 > arrow#1": {
-      "prefer-specific-assertions": 1
+      "max-lines-per-function": 251
     },
     "arrow#1 > arrow#5": {
       "prefer-specific-assertions": 1

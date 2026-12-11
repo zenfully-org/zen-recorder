@@ -351,17 +351,6 @@ describe('finalizeRecording', () => {
     expect(await store.countChunks(meta.id)).toBe(0);
   });
 
-  it('saves under the dated fallback name when Chrome refuses the name, in its own words', async () => {
-    await seed();
-    const { attempts, save } = refusingSave(/Standup/, 'Invalid filename');
-    const result = await finalizeRecording(deps({ save }))(meta.id, { recovered: false });
-    expect(attempts).toEqual([
-      'zen-recorder/2026-09-02_10-00_Standup.webm',
-      'zen-recorder/2026-09-02_10-00_recording.webm',
-    ]);
-    expect(result).toMatchObject({ status: 'saved' });
-  });
-
   it('tries the fallback name once, and keeps the chunks when Firefox refuses it too', async () => {
     await seed();
     const { attempts, save } = refusingSave(/./);
@@ -435,6 +424,21 @@ describe('finalizeRecording', () => {
       expect(firefox.files()).toEqual(['/downloads/zen-recorder/2026-09-02_10-00_recording.webm']);
       expect(d.warnings).toHaveLength(1);
     });
+  });
+});
+
+describe("finalizeRecording on a name Chrome refuses, in Chrome's words", () => {
+  afterEach(async () => store.close());
+
+  it('saves under the dated fallback name', async () => {
+    await seed();
+    const { attempts, save } = refusingSave(/Standup/, 'Invalid filename');
+    const result = await finalizeRecording(deps({ save }))(meta.id, { recovered: false });
+    expect(attempts).toEqual([
+      'zen-recorder/2026-09-02_10-00_Standup.webm',
+      'zen-recorder/2026-09-02_10-00_recording.webm',
+    ]);
+    expect(result).toMatchObject({ status: 'saved' });
   });
 });
 

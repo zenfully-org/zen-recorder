@@ -9,6 +9,7 @@ import { browser, defineBackground } from '#imports';
 import { checkStorageHeadroom } from '@/lib/background/check-storage-headroom';
 import { createDiagnosticsLog } from '@/lib/background/create-diagnostics-log';
 import type { KeepAlive } from '@/lib/background/create-keep-alive';
+import type { ObjectUrls } from '@/lib/background/create-offscreen-object-urls';
 import { createRecordingManager } from '@/lib/background/create-recording-manager';
 import { deleteStrayChunks } from '@/lib/background/delete-stray-chunks';
 import { deleteStrayEvents } from '@/lib/background/delete-stray-events';
@@ -95,6 +96,23 @@ const remuxKeptAlive =
       });
     });
 
+/**
+ * Every file is saved through this one queue: two downloads of the same new name at the same moment
+ * can both be lost. The object URLs it downloads from are made where the platform makes them.
+ */
+const createDownloadsSave = (objectUrls: ObjectUrls) =>
+  createSaveQueue((blob, path, own) =>
+    saveBlobToDownloads(blob, path, {
+      download: (options) => browser.downloads.download(options),
+      search: (query) => browser.downloads.search(query),
+      createObjectURL: (b) => objectUrls.create(b),
+      revokeObjectURL: (url) => objectUrls.revoke(url),
+      cancel: (id) => browser.downloads.cancel(id),
+      setTimeout: (handler, ms) => self.setTimeout(handler, ms),
+      ...own,
+    }),
+  );
+
 export default defineBackground({
   type: 'module',
   main() {
@@ -112,19 +130,7 @@ export default defineBackground({
       note('warn', detail === undefined ? message : `${message} ${String(detail)}`);
     };
 
-    // Every file is saved through this one queue: two downloads of the same new name at the same
-    // moment can both be lost.
-    const queuedSave = createSaveQueue((blob, path, own) =>
-      saveBlobToDownloads(blob, path, {
-        download: (options) => browser.downloads.download(options),
-        search: (query) => browser.downloads.search(query),
-        createObjectURL: (b) => objectUrls.create(b),
-        revokeObjectURL: (url) => objectUrls.revoke(url),
-        cancel: (id) => browser.downloads.cancel(id),
-        setTimeout: (handler, ms) => self.setTimeout(handler, ms),
-        ...own,
-      }),
-    );
+    const queuedSave = createDownloadsSave(objectUrls);
     // A test build (`pnpm build:e2e`) lets the end-to-end run inject faults and read the background
     // through probes. The bundler replaces the condition with a constant, so a release build has
     // none of it.

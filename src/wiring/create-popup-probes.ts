@@ -79,17 +79,19 @@ interface OpenPopup {
   tabIds: number[];
 }
 
+/** The newest recording's row of a popup in a new tab, its button `label` pressed first. */
+const askRecordingRow = (label: string | null) =>
+  askInNewTab('popup', { pageProbe: 'recording-row', label });
+
 export function createPopupProbes(
   manager: Pick<RecordingManager, 'tabs'>,
 ): Record<string, () => Promise<unknown>> {
   let open: OpenPopup | null = null;
   return {
     // Show file in the newest recording's row of the popup, and what the row says then.
-    'popup:show-file': () =>
-      askInNewTab('popup', { pageProbe: 'recording-row', label: 'Show file' }),
-    'popup:recording-row': () => askInNewTab('popup', { pageProbe: 'recording-row', label: null }),
-    'popup:retry-save': () =>
-      askInNewTab('popup', { pageProbe: 'recording-row', label: 'Retry save' }),
+    'popup:show-file': () => askRecordingRow('Show file'),
+    'popup:recording-row': () => askRecordingRow(null),
+    'popup:retry-save': () => askRecordingRow('Retry save'),
     // The text of the popup's cards: a meeting tab's card says what the recorder is doing there.
     'popup:cards': () => askInNewTab('popup', { pageProbe: 'cards' }),
     // Presses Grant access in the popup's banner, and returns what the banner says within 3 s
