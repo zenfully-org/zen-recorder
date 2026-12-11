@@ -526,6 +526,15 @@ jobs:
         if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
         run: pnpm setup:chrome
 
+      # Chrome's sandbox makes a user namespace, which Ubuntu 24.04's AppArmor refuses unprivileged
+      # processes (kernel.apparmor_restrict_unprivileged_userns), and Chrome for Testing has no
+      # setuid helper to fall back on: Chrome closed at launch ("Target closed"). The runner allows
+      # it again, and the sandbox stays on, as for the people who install the extension.
+      - name: Let Chrome's sandbox make its user namespace
+        id: chrome_sandbox
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # The browser runs its audio graph only when it can open an audio output, and the runner has
       # none: a private PulseAudio server with a silent output, which the run finds by itself.
       - name: Audio output (scripts/test-audio.sh)
