@@ -73,6 +73,11 @@ Updates are not automatic in Chrome. For a new version, unzip its file over the 
 click the reload icon on Zen Recorder's card in `chrome://extensions`. Your settings and the list
 of recent recordings stay. The Chrome build is attached to the releases after 0.5.7.
 
+If Chrome is set to ask where to save each file (**Settings** → **Downloads** → **Ask where to save
+each file before downloading**), it asks for every recording and its notes when a meeting ends:
+an extension cannot tell it not to. Turn that setting off to have them saved on their own. If you
+close the dialog, the recording is not saved: the popup says so and offers **Retry save**.
+
 Coming from 0.3.0 or older, a **Grant access** button after an update, building from source: see
 [Install and update](docs/user-guide.md#install-and-update) in the user guide.
 

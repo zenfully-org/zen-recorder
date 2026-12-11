@@ -945,7 +945,12 @@ export async function assertAudioWorks(browser: Browser, url: string): Promise<v
  * did not takes it here.
  */
 export async function launch(
-  options: { profileDir?: string; prefs?: Record<string, boolean | number | string> } = {},
+  options: {
+    profileDir?: string;
+    prefs?: Record<string, boolean | number | string>;
+    /** The browser's setting to ask where to save each file, on (Firefox: `prefs` can say it). */
+    askWhereToSave?: boolean;
+  } = {},
 ): Promise<Browser> {
   await holdBrowserLock();
   if (E2E_BROWSER === 'chrome') {
@@ -953,6 +958,7 @@ export async function launch(
       ...(options.profileDir ? { profileDir: options.profileDir } : {}),
       downloadDir: DOWNLOAD_DIR,
       e2eDir: E2E_DIR,
+      askWhereToSave: options.askWhereToSave ?? false,
     });
   }
   // WebDriver BiDi may then reach the browser window (`evaluateInChrome`), as no page can. Firefox
@@ -983,7 +989,8 @@ export async function launch(
       'media.autoplay.block-webaudio': false,
       'browser.download.dir': DOWNLOAD_DIR,
       'browser.download.folderList': 2,
-      'browser.download.useDownloadDir': true,
+      // Firefox's "Always ask you where to save files" is this one, off.
+      'browser.download.useDownloadDir': options.askWhereToSave !== true,
       'browser.download.alwaysOpenPanel': false,
       'browser.download.manager.showWhenStarting': false,
       ...options.prefs,

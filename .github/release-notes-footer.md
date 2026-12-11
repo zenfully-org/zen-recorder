@@ -32,6 +32,9 @@ Chrome loads it from a folder.
 then click the reload icon on Zen Recorder's card in `chrome://extensions`. Your settings and the
 list of recent recordings stay.
 
+**If Chrome asks where to save each file** (Settings → Downloads), it asks for every recording and
+its notes: turn that setting off to have them saved on their own.
+
 The `-sources.zip` asset holds the source code this version was built from.
 
 ### About
