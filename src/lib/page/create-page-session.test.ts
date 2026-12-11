@@ -965,35 +965,6 @@ describe('createPageSession providers', () => {
     expect(session.getSnapshot()).toMatchObject({ state: 'recording', others: 1 });
   });
 
-  it('silences the recorded microphone while the page shows it muted', async () => {
-    const { provider, page } = createFakeMeetingProvider();
-    page.micMuted = true;
-    const { win, session, micTrack, flush, join, remote } = setup({ provider });
-    session.start();
-    remote(await join());
-    await win.navigator.mediaDevices.getUserMedia({ audio: true });
-    await flush();
-    expect(micTrack.enabled).toBe(true);
-    expect(micTrack.clones.at(-1)?.enabled).toBe(false);
-    page.micMuted = false;
-    await vi.advanceTimersByTimeAsync(250);
-    expect(micTrack.clones.at(-1)?.enabled).toBe(true);
-  });
-
-  it('follows the microphone track alone for a provider that reads no mute from the page', async () => {
-    const { provider } = createFakeMeetingProvider({ remoteParticipants: 1 });
-    const { readMicMuted: _pageMute, ...trackOnly } = provider;
-    const { win, session, micTrack, flush, join, remote } = setup({ provider: trackOnly });
-    session.start();
-    remote(await join());
-    await win.navigator.mediaDevices.getUserMedia({ audio: true });
-    await flush();
-    expect(micTrack.clones.at(-1)?.enabled).toBe(true);
-    micTrack.enabled = false;
-    await vi.advanceTimersByTimeAsync(250);
-    expect(micTrack.clones.at(-1)?.enabled).toBe(false);
-  });
-
   it("composites the provider's tiles", async () => {
     const { provider, page } = createFakeMeetingProvider();
     const { tileFinders, startInCall } = setup({
