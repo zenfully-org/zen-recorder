@@ -534,11 +534,16 @@
       /**
        * Two connected peer connections that carry nothing but a data channel, like the client's.
        * Where WebRTC is switched off the client opens none and holds the call over WebSockets.
+       * `a` is the client's, with its candidate pool; `b` stands for Zoom's end and has none:
+       * Chrome now and then leaves an answering connection with a pool gathering without a single
+       * candidate, extension or not, and the pair stays "new": on a loaded machine 15 joins in 100
+       * had not started to connect 3 s after the answer, and 5 never did; with no pool on `b`, all
+       * 100 connected.
        */
       async function connectPeers() {
         if (typeof RTCPeerConnection !== 'function') return log('no WebRTC: no peer connection');
         const a = new RTCPeerConnection({ iceCandidatePoolSize: 1 });
-        const b = new RTCPeerConnection({ iceCandidatePoolSize: 1 });
+        const b = new RTCPeerConnection();
         state.peers = [a, b];
         a.createDataChannel('ZoomWebclientAudioDataChannel', { ordered: false, maxRetransmits: 0 });
         a.addEventListener('icecandidate', (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {}));

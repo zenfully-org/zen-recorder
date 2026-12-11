@@ -16,12 +16,17 @@
  *
  * The fixture keeps its painting worker busy for 12 s in one go while the page records; a 50 ms
  * timer in the page notes when its main thread could not run.
+ *
+ * Chrome has no such freeze, and the scenario skips there: a snapshot of a canvas a worker owns is
+ * the last frame the worker sent (Chromium's `HTMLCanvasElement::Snapshot`, the placeholder's
+ * `OffscreenCanvasFrame()`), and nothing waits for the worker.
  */
 import path from 'node:path';
 import type { Page } from 'puppeteer';
 import { z } from 'zod';
 import {
   describeWebm,
+  E2E_BROWSER,
   inspectWebm,
   pageDiagnostics,
   pressCardButton,
@@ -52,6 +57,12 @@ export async function scenarioPainterPastTimeout(context: ScenarioContext): Prom
   console.log(
     `▶ ${context.target.id} scenario 95: the worker that paints the tiles is stuck for 12 s → the meeting page freezes once (Firefox's snapshot timeout), not again at the next frame, and the freeze is not counted as drawing`,
   );
+  if (E2E_BROWSER !== 'firefox') {
+    console.log(
+      "  skipped: Chrome draws a worker's canvas from the last frame it sent, and never waits for the worker",
+    );
+    return;
+  }
   const call = await recordPaintedCall(context);
   if (!call) return;
   const { page, before, opened } = call;
