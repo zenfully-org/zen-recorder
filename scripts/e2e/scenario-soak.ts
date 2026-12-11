@@ -6,7 +6,8 @@
  * It joins the call, records, and every minute reads:
  *   - the recorder's frame statistics;
  *   - the resident memory of the meeting page's process, of the extension's and of the browser's
- *     (`ChromeUtils.requestProcInfo` in the browser's chrome scope);
+ *     (in Firefox `ChromeUtils.requestProcInfo` in the browser's chrome scope, in Chrome on Linux
+ *     the DevTools protocol's list of processes and `/proc`: `readChromeMemory`);
  *   - the page's chunks the extension has not taken yet;
  *   - the storage the extension uses.
  *
@@ -35,6 +36,7 @@ import { evaluateInChrome } from './evaluate-in-chrome';
 import {
   currentRecordingId,
   describeWebm,
+  E2E_BROWSER,
   E2E_DIR,
   inspectWebm,
   listWebm,
@@ -51,6 +53,7 @@ import {
 } from './harness';
 import { type FrameSpanVerdict, judgeFrameSpan, type VideoStatsSample } from './judge-frame-span';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
+import { readChromeMemory } from './read-chrome-memory';
 import { meetingUrl } from './targets';
 
 /** How long the recording runs: `SOAK_MINUTES`, 10 by default. */
@@ -95,6 +98,7 @@ interface Sample {
 }
 
 async function readMemory(browser: Browser, url: string): Promise<Sample['memory']> {
+  if (E2E_BROWSER === 'chrome') return readChromeMemory(browser);
   const info = procInfoSchema.parse(
     JSON.parse(
       z
