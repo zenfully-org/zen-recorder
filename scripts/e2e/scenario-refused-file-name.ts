@@ -33,7 +33,7 @@ const REFUSED_TITLE = 'Dev 👨\u200D💻 sync \u200Fשלום\u200F';
 /** The same title in a file name: the joiner and the marks dropped, the emoji kept. */
 const REFUSED_TITLE_SAVED = 'Dev 👨💻 sync שלום';
 
-const FALLBACK_NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}_recording(?:\(\d+\))?\.webm$/;
+const FALLBACK_NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}_recording(?: ?\(\d+\))?\.webm$/;
 
 /** Stops the page's recording `id`, waits until it is finalized and prints what it left. */
 async function stopAndCollect(page: Page, id: string, before: ReadonlySet<string>) {

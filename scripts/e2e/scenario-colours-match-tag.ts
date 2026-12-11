@@ -76,7 +76,7 @@ const CONVERSIONS: Conversion[] = [
   { matrix: 'bt709', range: 'pc' },
 ];
 /** Where the recorder names the conversion. */
-const TAG_CONSTANT = 'FIREFOX_CANVAS_COLOUR in src/lib/page/create-webcodecs-encoder.ts';
+const TAG_CONSTANT = "the browser's canvasColour in src/lib/platform/get-platform.ts";
 
 export async function scenarioColoursMatchTag({ browser, target }: ScenarioContext): Promise<void> {
   console.log(
@@ -216,7 +216,7 @@ async function judge(
   const tagged = `${tags.color_space}/${tags.color_range}`;
   const cause =
     fits.length > 0
-      ? `they come out right as ${fits.join(' or ')}: ${firefox} converts the canvas that way, so ${TAG_CONSTANT} must name it from the Firefox version that changed the conversion on`
+      ? `they come out right as ${fits.join(' or ')}: ${firefox} converts the canvas that way, so ${TAG_CONSTANT} must name it from the version that changed the conversion on`
       : `no matrix and range bring them back (${verdict.problems.join(', ')})`;
   return [
     `${label}: decoded as tagged (${tagged}), ${verdict.problems.length} colour bars are off by up to ${worst} levels; ${cause}`,

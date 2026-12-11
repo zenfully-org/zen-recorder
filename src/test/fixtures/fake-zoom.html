@@ -67,6 +67,12 @@
       <pre id="log"></pre>
     </div>
     <script>
+      // The fake microphone plays a steady 1 kHz tone the scenarios measure. A browser's noise
+      // suppression takes a steady tone away (Chrome's from -36 to -47 dBFS within 3 s), as Zoom's
+      // does on the far side, so the page asks for the microphone without processing.
+      const RAW_MICROPHONE = {
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      };
       const MEETING_RE = /\/wc\/\d{9,11}(\/|$)/;
       /** A Zoom Events session's frame: Zoom's Meeting SDK, the user a webinar's attendee. */
       const ATTENDEE = /\/e\/sessionView\/[\w-]{8,64}\/?$/.test(location.pathname);
@@ -600,7 +606,7 @@
         if (state.joined || !IN_MEETING_PAGE) return;
         state.joined = true;
         // As on the real preview screen: microphone and connections are live before admission.
-        state.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        state.micStream = await navigator.mediaDevices.getUserMedia(RAW_MICROPHONE);
         log('mic acquired:', state.micStream.getAudioTracks()[0].label || '(no label)');
         await connectPeers();
         showMeeting();
@@ -663,7 +669,7 @@
        * event, and the call's own microphone stays open.
        */
       async function micTest(holdMs = 2000) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia(RAW_MICROPHONE);
         log('mic test: second microphone opened');
         await new Promise((resolve) => setTimeout(resolve, holdMs));
         for (const track of stream.getTracks()) track.stop();

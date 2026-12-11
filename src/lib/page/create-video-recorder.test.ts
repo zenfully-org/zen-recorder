@@ -33,6 +33,7 @@ function setup(
     bitmaps?: BitmapLog;
     frameCallbacks?: boolean;
     payload?: 'bytes';
+    canvasColour?: VideoColorSpaceInit;
   } = {},
 ) {
   vi.useFakeTimers();
@@ -89,6 +90,7 @@ function setup(
     onError: (e) => errors.push(e),
     ...(options.withLog === false ? {} : { onLog: (m: string) => logs.push(m) }),
     ...(options.payload ? { payload: options.payload } : {}),
+    ...(options.canvasColour ? { canvasColour: options.canvasColour } : {}),
   });
   return { recorder, fake, tile, chunks, errors, logs, context };
 }
@@ -180,7 +182,11 @@ describe('createVideoRecorder', () => {
   });
 
   it('hands its chunks over as bytes when asked (a JSON-only Port carries no Blob)', async () => {
-    const { recorder, tile, chunks, context } = setup({ withLog: false, payload: 'bytes' });
+    const { recorder, tile, chunks, context } = setup({
+      withLog: false,
+      payload: 'bytes',
+      canvasColour: { matrix: 'smpte170m' },
+    });
     recorder.encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
     for (let i = 0; i < 15; i++) {
       tile.set({ currentTime: i / 10 });

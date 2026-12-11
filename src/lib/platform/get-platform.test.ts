@@ -13,6 +13,13 @@ describe('getPlatform', () => {
       objectUrls: 'background',
       backgroundStopsWhenIdle: false,
       extensionScheme: 'moz-extension',
+      // BT.601 at limited range, which Firefox's encoder does not report.
+      canvasColour: {
+        primaries: 'bt709',
+        transfer: 'bt709',
+        matrix: 'smpte170m',
+        fullRange: false,
+      },
     });
   });
 
@@ -24,6 +31,7 @@ describe('getPlatform', () => {
       objectUrls: 'offscreen',
       backgroundStopsWhenIdle: true,
       extensionScheme: 'chrome-extension',
+      canvasColour: null,
     });
   });
 

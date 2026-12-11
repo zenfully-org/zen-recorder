@@ -42,6 +42,8 @@ function setup(
     worklet?: boolean;
     /** How long each drawn frame takes to draw, in draw order (ms); 0 past the end. */
     drawMs?: readonly number[];
+    /** The colour space the browser converts a canvas frame with. */
+    canvasColour?: VideoColorSpaceInit;
   } = {},
 ) {
   vi.useFakeTimers();
@@ -80,6 +82,7 @@ function setup(
   const logs: string[] = [];
   const stats = createFrameStats();
   const encoder = createWebCodecsEncoder({
+    ...(options.canvasColour ? { canvasColour: options.canvasColour } : {}),
     plan: options.plan ?? plan,
     compositor,
     stats,
@@ -753,9 +756,17 @@ describe('createWebCodecsEncoder colour tag', () => {
   // Firefox converts the canvas with BT.601 at limited range and reports BT.709 (a constant, the
   // fake encoder's too): the file must name the conversion, not the report.
   it.each(['vp9', 'vp8'] as const)(
-    'tags %s video BT.601 at limited range, as Firefox converts the canvas',
+    'tags %s video with the conversion it is given, here BT.601 at limited range as Firefox converts the canvas',
     async (codec) => {
-      const { encoder, stop, chunks, errors, run } = setup({ plan: { ...plan, codec } });
+      const { encoder, stop, chunks, errors, run } = setup({
+        plan: { ...plan, codec },
+        canvasColour: {
+          primaries: 'bt709',
+          transfer: 'bt709',
+          matrix: 'smpte170m',
+          fullRange: false,
+        },
+      });
       encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
       await run(1500);
       await stop();
@@ -770,6 +781,20 @@ describe('createWebCodecsEncoder colour tag', () => {
       });
     },
   );
+});
+
+describe("createWebCodecsEncoder without a conversion to name (the encoder's report is right)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("tags the video with the encoder's own report", async () => {
+    const { encoder, stop, chunks, errors, run } = setup();
+    encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
+    await run(1500);
+    await stop();
+    expect(errors).toEqual([]);
+    const file = await parse(chunks);
+    expect(file.video?.colorSpace).toMatchObject({ matrix: 'bt709' });
+  });
 });
 
 describe('createWebCodecsEncoder, the position in the file', () => {

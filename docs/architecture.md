@@ -33,7 +33,7 @@ answers it.
 | --- | --- | --- | --- |
 | Recorder | `src/entrypoints/<service>-hook.content.ts` → `src/wiring/run-page-recorder.ts` → `src/lib/page/create-page-session.ts` | the meeting page's own world (`MAIN`), from `document_start` | Hooks `RTCPeerConnection`, `getUserMedia` and `getDisplayMedia`, mixes the audio, draws the video tiles, encodes, and runs the recording lifecycle. |
 | Bridge | `src/entrypoints/<service>.content.ts` → `src/wiring/run-bridge.ts` → `src/lib/bridge/create-bridge.ts` | the content-script world of the same page (`ISOLATED`) | Checks every message from the page, relays chunks and state to the background over a Port, draws the status card in a closed shadow root (the page's scripts share the DOM, and cannot read it), and passes the settings in. |
-| Background | `src/entrypoints/background.ts` → `src/lib/background/` | the extension's event page | Stores chunks and meeting events in IndexedDB, turns the chunks into a file and saves it, recovers recordings a crash left behind, and serves the badge, the shortcut and the popup. |
+| Background | `src/entrypoints/background.ts` → `src/lib/background/` | the extension's event page (Firefox) or service worker (Chrome) | Stores chunks and meeting events in IndexedDB, turns the chunks into a file and saves it, recovers recordings a crash left behind, and serves the badge, the shortcut and the popup. |
 | Popup and Options | `src/entrypoints/popup/`, `src/entrypoints/options/` | extension pages (React and shadcn/ui) | Status, Record/Pause/Stop, the list of recent recordings, Diagnostics, settings. |
 
 The entrypoints only wire modules together. The logic lives in `src/lib`, one function per file:
@@ -52,6 +52,28 @@ The entrypoints only wire modules together. The logic lives in `src/lib`, one fu
 Tests sit next to the code. Fakes of browser APIs are in `src/test/fakes/`, the fake meeting pages
 in `src/test/fixtures/`. The scripts for the end-to-end run, the benchmarks and the setup are in
 `scripts/`.
+
+## One code base, two browsers
+
+Firefox's build (`pnpm build`, `.output/firefox-mv3`) and Chrome's (`pnpm build:chrome`,
+`.output/chrome-mv3`) come from the same sources. What differs is a row of
+`src/lib/platform/get-platform.ts`, which the entrypoints and `src/wiring/` read once; `src/lib`
+gets each difference as an option or a dependency and never reads the browser's name:
+
+| Difference | Firefox | Chrome |
+| --- | --- | --- |
+| The background | an event page | a service worker, which Chrome stops 30 s after its last event or extension call: a keep-alive (`createKeepAlive`) calls the API while it remuxes |
+| What a Port carries | anything structured clone carries, Blobs included | JSON only: the recorder hands the bridge each chunk's bytes, the bridge writes them as base64 (`encodePortMessage`), the background reads them back (`decodePortMessage`) |
+| Object URLs for downloads | the background makes them | a service worker has no `URL.createObjectURL`: an offscreen document makes them (`createOffscreenObjectUrls`, `serveObjectUrls`) |
+| The port the bridge hands the page | in a `CustomEvent`'s `detail` (pages recorded by older releases read it there) | in a `MessageEvent`'s `ports`: Chrome carries no port from the content script's world in a `detail` |
+| Remote audio in Web Audio | a track plays into the mixer as it is | a remote WebRTC track is silent in Web Audio unless an element plays it too: each mixed track plays on a muted `<audio>` element |
+| The audio tap's module | a `moz-extension:` URL | a `chrome-extension:` URL |
+| Whether an audio context may start | `navigator.getAutoplayPolicy` | no such API: the page's user activation decides |
+| The remux (Mediabunny) | loaded when a recording is saved | bundled with the background: a service worker cannot `import()`; `load-remux.chrome.ts` is the twin Chrome's build takes |
+
+The manifest differs too (`scripts/build/get-browser-manifest.ts`): Firefox's names the add-on's
+id and update settings, Chrome's carries the public key that fixes the extension's id for every
+install, and the `offscreen` permission.
 
 ## From the meeting to a file
 

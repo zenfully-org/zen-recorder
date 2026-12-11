@@ -65,7 +65,7 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
   setDownloadFolder(profileDir, options.downloadDir);
   const browser = await puppeteer.launch({
     browser: 'chrome',
-    ...(process.env['E2E_CHROME'] ? { executablePath: process.env['E2E_CHROME'] } : {}),
+    executablePath: await chromeExecutable(),
     headless: process.env['E2E_HEADLESS'] !== '0',
     pipe: true,
     enableExtensions: true,
@@ -85,4 +85,9 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
     browser.on('disconnected', () => rmSync(profileDir, { recursive: true, force: true }));
   }
   return browser;
+}
+
+/** The Chrome the run starts: `E2E_CHROME`, else the Chrome for Testing this Puppeteer pins. */
+export async function chromeExecutable(): Promise<string> {
+  return process.env['E2E_CHROME'] ?? (await puppeteer.executablePath());
 }

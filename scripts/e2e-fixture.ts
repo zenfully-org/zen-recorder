@@ -49,6 +49,7 @@ import {
   selectAudioServer,
   waitForExtensionReady,
 } from './e2e/harness';
+import { chromeExecutable } from './e2e/launch-chrome';
 import { orderScenarios, type Scenario, type ScenarioOrder } from './e2e/order-scenarios';
 import { readScenarioSeconds } from './e2e/read-scenario-seconds';
 import { shardScenarios } from './e2e/shard-scenarios';
@@ -109,12 +110,11 @@ async function runTarget(
 }
 
 /** Fails before the run when the extension or the browser it needs was not built. */
-function assertBuildsExist(): void {
+async function assertBuildsExist(): Promise<void> {
   if (!existsSync(EXTENSION_DIR)) throw new Error(`build first: ${EXTENSION_DIR} missing`);
-  // Chrome for Testing comes with Puppeteer's install.
-  if (E2E_BROWSER === 'firefox' && !existsSync(FIREFOX)) {
-    throw new Error(`run pnpm setup:firefox first: ${FIREFOX} missing`);
-  }
+  const browser = E2E_BROWSER === 'chrome' ? await chromeExecutable() : FIREFOX;
+  if (!existsSync(browser))
+    throw new Error(`run pnpm setup:${E2E_BROWSER} first: ${browser} missing`);
 }
 
 async function main(): Promise<void> {
@@ -134,7 +134,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  assertBuildsExist();
+  await assertBuildsExist();
   // Before any scenario relies on them: the audio measures read the span they are given.
   assertAudioMeasuresWork();
   console.log('audio measures: ok (they read the seconds before a late first video frame)');

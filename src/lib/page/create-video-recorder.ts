@@ -35,6 +35,8 @@ export interface VideoRecorderDeps {
   tapModule?: Pick<AudioTapDeps, 'moduleFile' | 'addModule'>;
   /** How the recorder hands its chunks over (`ChunkPayload`); Blobs by default. */
   payload?: ChunkPayload;
+  /** The colour space the browser converts a canvas frame with (`Platform.canvasColour`). */
+  canvasColour?: VideoColorSpaceInit;
 }
 
 export interface VideoRecorder {
@@ -123,6 +125,7 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
   let clock: FrameClock | null = null;
   let heard = false;
   const encoder = createWebCodecsEncoder({
+    ...(deps.canvasColour ? { canvasColour: deps.canvasColour } : {}),
     plan,
     compositor,
     stats,

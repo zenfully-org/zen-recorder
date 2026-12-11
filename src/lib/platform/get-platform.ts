@@ -34,7 +34,27 @@ export interface Platform {
   backgroundStopsWhenIdle: boolean;
   /** The scheme of the extension's own files, which the page loads the audio tap's module from. */
   extensionScheme: 'moz-extension' | 'chrome-extension';
+  /**
+   * The colour space the browser's video encoder converts a canvas frame with, which the file is
+   * tagged with; null where the encoder's own report says it (`decoderConfig.colorSpace`). E2e
+   * scenario 50 decodes colour bars from a saved file with its tag, and fails, naming the
+   * conversion it finds, when a browser converts otherwise.
+   */
+  canvasColour: VideoColorSpaceInit | null;
 }
+
+/**
+ * How Firefox's video encoder turns the canvas into YUV, up to at least Firefox 160: libyuv's
+ * `ARGBToI420`, BT.601 at limited range (`ConvertToI420` in Gecko's dom/media/ImageConversion.cpp).
+ * Its own report says BT.709 whatever it did (Bugzilla 2057760). The primaries and the transfer
+ * are those of the sRGB canvas, BT.709's.
+ */
+const FIREFOX_CANVAS_COLOUR: VideoColorSpaceInit = {
+  primaries: 'bt709',
+  transfer: 'bt709',
+  matrix: 'smpte170m',
+  fullRange: false,
+};
 
 const PLATFORMS: Record<string, Platform> = {
   firefox: {
@@ -44,6 +64,7 @@ const PLATFORMS: Record<string, Platform> = {
     objectUrls: 'background',
     backgroundStopsWhenIdle: false,
     extensionScheme: 'moz-extension',
+    canvasColour: FIREFOX_CANVAS_COLOUR,
   },
   chrome: {
     portMessages: 'json',
@@ -52,6 +73,7 @@ const PLATFORMS: Record<string, Platform> = {
     objectUrls: 'offscreen',
     backgroundStopsWhenIdle: true,
     extensionScheme: 'chrome-extension',
+    canvasColour: null,
   },
 };
 

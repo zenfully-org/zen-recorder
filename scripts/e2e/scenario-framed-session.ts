@@ -80,9 +80,12 @@ async function openLobby(browser: Browser, url: string): Promise<{ page: Page; f
   return { page, frame };
 }
 
-/** The file's name less its `(n)` and extension ends with the meeting's title. */
+/**
+ * The file's name less its extension and the `(n)` a browser adds to a name already taken
+ * (Firefox writes `X(1)`, Chrome `X (1)`) ends with the meeting's title.
+ */
 function expectNamedAfter(file: string, title: string): void {
-  const stem = path.basename(file).replace(/(?:\(\d+\))?\.webm$/, '');
+  const stem = path.basename(file).replace(/(?: ?\(\d+\))?\.webm$/, '');
   if (!stem.endsWith(`_${title}`)) {
     throw new Error(`expected the file to be named after "${title}", got ${path.basename(file)}`);
   }

@@ -35,6 +35,7 @@ export type VideoRecorderInput = EncoderCallbacks & {
   findTiles: () => VideoTile[];
   onLog?: (message: string) => void;
   payload?: ChunkPayload;
+  canvasColour?: VideoColorSpaceInit;
 };
 
 export interface MediaFactoryDeps {
@@ -49,11 +50,14 @@ export interface MediaFactoryDeps {
   chunkPayload?: ChunkPayload;
   /** A muted element per mixed track, where the browser needs one (`MixerOptions.createSink`). */
   createSink?: () => MixerSink;
+  /** The colour space the browser converts a canvas frame with (`Platform.canvasColour`). */
+  canvasColour?: VideoColorSpaceInit;
 }
 
 export function createMediaFactories(deps: MediaFactoryDeps) {
   const { win } = deps;
   const payload = deps.chunkPayload ? { payload: deps.chunkPayload } : {};
+  const colour = deps.canvasColour ? { canvasColour: deps.canvasColour } : {};
   const makeVideoRecorder =
     deps.createVideoRecorder ??
     ((input: VideoRecorderInput) => createVideoRecorder({ win, ...input }));
@@ -70,6 +74,7 @@ export function createMediaFactories(deps: MediaFactoryDeps) {
     makeMixer:
       deps.createMixer ??
       (() => createMixer(win.document, deps.createSink ? { createSink: deps.createSink } : {})),
-    makeVideoRecorder: (input: VideoRecorderInput) => makeVideoRecorder({ ...payload, ...input }),
+    makeVideoRecorder: (input: VideoRecorderInput) =>
+      makeVideoRecorder({ ...payload, ...colour, ...input }),
   };
 }

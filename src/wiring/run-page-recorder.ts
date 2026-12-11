@@ -85,6 +85,7 @@ export function runPageRecorder(options: PageRecorderOptions): void {
       ...(platform.remoteAudioNeedsElement
         ? { createSink: () => window.document.createElement('audio') }
         : {}),
+      ...(platform.canvasColour ? { canvasColour: platform.canvasColour } : {}),
       createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tapModule }),
     });
   });

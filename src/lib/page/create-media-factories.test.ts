@@ -31,6 +31,7 @@ describe('createMediaFactories', () => {
       createMixer: () => mixer,
       createVideoRecorder,
       chunkPayload: 'bytes',
+      canvasColour: { matrix: 'smpte170m' },
     });
     const input: VideoRecorderInput = {
       plan: unused<VideoPlan>(),
@@ -45,6 +46,7 @@ describe('createMediaFactories', () => {
     expect(factories.makeVideoRecorder(input)).toBe(recorder);
     const [given] = createVideoRecorder.mock.calls[0] ?? [];
     expect(given?.payload).toBe('bytes');
+    expect(given?.canvasColour).toEqual({ matrix: 'smpte170m' });
     expect(given?.plan).toBe(input.plan);
   });
 

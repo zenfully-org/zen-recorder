@@ -168,14 +168,24 @@ clones of other projects) stay out without a tracked file naming them. A new top
 TypeScript goes into that list; `pnpm check:conventions` fails on a tracked TypeScript file
 outside it.
 
-## Target Firefox only
+## Target Firefox and Chrome from one code base
 
 The extension runs in Firefox 140 or later and the browsers built on it, such as Zen, LibreWolf and
-Floorp. Use the newest Firefox APIs freely; there is no Chrome build and no fallback for older
-versions.
+Floorp, and in Google Chrome 147 or later. Both builds come from the same sources: `pnpm build`
+makes Firefox's, `pnpm build:chrome` Chrome's. Use the newest APIs of both freely; there is no
+fallback for older versions.
 
-When the code relies on how Firefox behaves, check it in the Gecko source or in Bugzilla, and say
-in the comment what you found and where.
+Where the two browsers behave differently, the code takes an option, never the browser's name.
+`src/lib/platform/get-platform.ts` has one row per browser (what a Port carries, where object URLs
+come from, whether the background stops when idle, and so on). The entrypoints and `src/wiring/`
+read it once, and `src/lib` gets what it says as options and dependencies, whose tests cover every
+value. When a module itself must differ, because it decides what goes into the bundle, it gets a
+twin, `<name>.chrome.ts` beside `<name>.ts`, which Chrome's build takes in its place. A new browser
+is a new row, not a fork.
+
+When the code relies on how a browser behaves, check it in that browser's source (Gecko,
+Chromium) or bug tracker (Bugzilla, the Chromium issue tracker), and say in the comment what you
+found and where.
 
 ## Keep each service in its own folder
 
