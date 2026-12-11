@@ -33,6 +33,7 @@ describe('getManifestPermissions', () => {
       'downloads',
       'notifications',
       'alarms',
+      'scripting',
     ]);
   });
 

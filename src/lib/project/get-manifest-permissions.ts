@@ -6,5 +6,12 @@
  * it; the test fails when the two disagree. The host permissions come from the provider catalog.
  */
 export function getManifestPermissions() {
-  return ['storage', 'unlimitedStorage', 'downloads', 'notifications', 'alarms'] as const;
+  return [
+    'storage',
+    'unlimitedStorage',
+    'downloads',
+    'notifications',
+    'alarms',
+    'scripting',
+  ] as const;
 }

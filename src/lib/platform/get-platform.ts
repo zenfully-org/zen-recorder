@@ -46,7 +46,8 @@ export interface Platform {
   /**
    * Who puts the content scripts into the tabs that were open before an install or an update:
    * Firefox does it itself, Chrome leaves them without (an update mid-call left the meeting tab's
-   * recorder with no bridge), so the background does it there (`injectContentScripts`).
+   * recorder with no bridge), so the background does it there (`injectContentScripts`). Neither
+   * does it for a site granted again: the background does that on both.
    */
   contentScriptsAfterUpdate: 'browser' | 'background';
   /**

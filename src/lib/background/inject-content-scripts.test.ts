@@ -1,6 +1,7 @@
 /**
- * After an install or an update, Chrome leaves the tabs that were open without the new content
- * scripts (Firefox puts them in itself): a meeting tab kept its recorder but lost its bridge, its
+ * After an install or an update, or once the person grants the extension a site they withheld,
+ * Chrome leaves the tabs that were open without the new content scripts (Firefox puts them in
+ * itself): a meeting tab kept its recorder but lost its bridge, its
  * status card and every chunk's way to the extension. The background puts them in, in the
  * manifest's order (a service's MAIN-world hook before its bridge), and one tab or one script
  * that fails stops none of the others.
@@ -20,6 +21,8 @@ const scripts: ContentScript[] = [
 function setup(
   tabs: Record<string, number[]>,
   fails: (injection: Injection) => unknown = () => null,
+  occasion = 'at the install or update',
+  connected: number[] = [],
 ) {
   const injected: Injection[] = [];
   const warnings: string[] = [];
@@ -37,6 +40,8 @@ function setup(
         injected.push(injection);
       },
       warn: (message) => warnings.push(message),
+      occasion,
+      connected,
     });
   return { injected, warnings, run };
 }
@@ -73,6 +78,35 @@ describe('injectContentScripts', () => {
     const { warnings, run } = setup({ [MEET.join(',')]: [], [ZOOM.join(',')]: [9] }, () => 'gone');
     expect(await run()).toBe(0);
     expect(warnings).toEqual(['could not put zoom.js into tab 9 at the install or update: gone']);
+  });
+
+  // Chrome also leaves a tab open while the person withheld the extension's access to its site
+  // without the scripts once they grant it.
+  it('says in its warnings when it puts them in', async () => {
+    const { warnings, run } = setup(
+      { [MEET.join(',')]: [4], [ZOOM.join(',')]: [] },
+      () => 'gone',
+      'once access to the site was granted',
+    );
+    await run();
+    expect(warnings).toEqual([
+      'could not put meet-hook.js into tab 4 once access to the site was granted: gone',
+      'could not put meet.js into tab 4 once access to the site was granted: gone',
+    ]);
+  });
+
+  // A site taken away and given back leaves the scripts that ran in its tabs running: a second
+  // bridge in such a tab would compete with the first for the tab's connection.
+  it('leaves alone a tab whose bridge is connected already', async () => {
+    const { injected, warnings, run } = setup(
+      { [MEET.join(',')]: [4, 7], [ZOOM.join(',')]: [] },
+      () => null,
+      'once access to the site was granted',
+      [4],
+    );
+    expect(await run()).toBe(2);
+    expect(injected.map((injection) => injection.tabId)).toEqual([7, 7]);
+    expect(warnings).toEqual([]);
   });
 
   it('goes on past a query that fails', async () => {

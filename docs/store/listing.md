@@ -130,6 +130,7 @@ Permissions (docs/store/permissions.md in the sources has the details):
 - downloads: saves the file, waits until Firefox has written it, and shows it in its folder from the popup.
 - notifications: "Meeting recording saved" with the file's name.
 - alarms: shortly after start-up, the recovery pass saves the recordings a crashed tab left behind.
+- scripting: when the user gives back a site they had turned off, the background puts the two content scripts into that site's open tabs (scripting.executeScript, the manifest's own files), so such a tab says it needs a reload instead of showing nothing.
 - Host permissions (meet.google.com, *.zoom.us, teams.microsoft.com, teams.live.com, teams.cloud.microsoft): on those sites only, a content script in the page's world (MAIN) wraps getUserMedia and RTCPeerConnection to receive the call's audio and video tracks, and records them in the page: an AudioWorklet loaded from a blob: URL, WebCodecs, and Mediabunny (MPL-2.0) for WebM. An isolated content script relays the recorded pieces to the background page, which stores them and saves the file.
 
 Linter: no errors; README-REVIEWERS.md explains the 11 warnings. The 7 DANGEROUS_EVAL are zod 4's probe new Function("") (allowsEval) and its parser compiler (Doc.compile). Neither runs: every entrypoint first imports src/wiring/configure-zod.ts, which sets z.config({ jitless: true }) before any schema is built, so zod only interprets. The 2 UNSAFE_VAR_ASSIGNMENT are inside React DOM.

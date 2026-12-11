@@ -18,11 +18,19 @@ export interface InjectContentScriptsDeps {
   queryTabs: (matches: string[]) => Promise<number[]>;
   execute: (injection: Injection) => Promise<void>;
   warn: (message: string) => void;
+  /** When the scripts go in, as the warnings say it: `at the install or update`. */
+  occasion: string;
+  /**
+   * The tabs whose bridge is connected to the background: their scripts run already (a site taken
+   * away and given back leaves them running), and a second bridge would compete with the first.
+   */
+  connected: readonly number[];
 }
 
 /**
  * Puts the manifest's content scripts into the tabs that were open before an install or an update,
- * which Chrome leaves without them: each script in the manifest's order, into every tab it matches,
+ * or before the person granted the extension a site they had withheld, which Chrome leaves
+ * without them: each script in the manifest's order, into every tab it matches,
  * so a service's MAIN-world hook comes before its bridge. A tab or a query that fails is said in a
  * warning and stops nothing else. Returns how many scripts went in.
  */
@@ -31,12 +39,10 @@ export async function injectContentScripts(deps: InjectContentScriptsDeps): Prom
   for (const script of deps.scripts) {
     const name = script.files.join(', ');
     const tabs = await deps.queryTabs(script.matches).catch((error: unknown) => {
-      deps.warn(
-        `could not list the tabs for ${name} at the install or update: ${describeError(error)}`,
-      );
+      deps.warn(`could not list the tabs for ${name} ${deps.occasion}: ${describeError(error)}`);
       return [];
     });
-    for (const tabId of tabs) {
+    for (const tabId of tabs.filter((tab) => !deps.connected.includes(tab))) {
       try {
         await deps.execute({
           tabId,
@@ -47,7 +53,7 @@ export async function injectContentScripts(deps: InjectContentScriptsDeps): Prom
         injected += 1;
       } catch (error) {
         deps.warn(
-          `could not put ${name} into tab ${tabId} at the install or update: ${describeError(error)}`,
+          `could not put ${name} into tab ${tabId} ${deps.occasion}: ${describeError(error)}`,
         );
       }
     }

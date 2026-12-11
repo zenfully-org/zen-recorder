@@ -73,10 +73,12 @@ gets each difference as an option or a dependency and never reads the browser's 
 | The colour space a canvas frame is converted with | BT.601 at limited range, which the encoder does not report: the file is tagged with it | the encoder's own report |
 | A refused file name | `downloads.download` throws `filename must not …` | it throws `Invalid filename`; both fall back to the dated name |
 | Content scripts in tabs open at an install or an update | Firefox injects them | Chrome does not: the background injects them (`injectContentScripts`, `scripting.executeScript`), each service's page hook before its bridge |
+| Content scripts in tabs open when a site is granted again | neither browser injects them: on `permissions.onAdded` the background does, into the granted sites' tabs whose bridge is not connected | the same |
+| `runtime.getManifest()` | a field the manifest leaves out is `null`, a script is its full `moz-extension:` address | the manifest as written; `parseContentScripts` reads both |
 
 The manifest differs too (`scripts/build/get-browser-manifest.ts`): Firefox's names the add-on's
 id and update settings, Chrome's carries the public key that fixes the extension's id for every
-install, and the `offscreen` and `scripting` permissions.
+install, and the `offscreen` permission.
 
 ## From the meeting to a file
 
