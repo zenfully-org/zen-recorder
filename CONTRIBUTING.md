@@ -869,9 +869,13 @@ The maintainer makes the releases:
       approval: starting the release was the maintainer's decision. Its title is "Zen Recorder
       `<version>` (unsigned pre-release)", and it offers the unsigned
       `zen-recorder-<version>-unsigned.xpi` (checked like the signed file will be, but for the
-      signature) and the sources zip. The notes are the version's section, as
-      `scripts/release-notes.sh <version>` prints it, followed by the install steps and the
-      independence notice of `.github/release-notes-footer.md`, and they open with the notice of
+      signature), the Chrome build `zen-recorder-<version>-chrome.zip` and the sources zip. The
+      release page shows each file by a label that names the browsers it is for. The notes start
+      with the table of `.github/release-notes-downloads.md` (which file is for Firefox-based
+      browsers, which for Chromium-based ones, and that the sources zip is not for installing),
+      then the version's section, as `scripts/release-notes.sh <version>` prints it, then the
+      install steps and the independence notice of `.github/release-notes-footer.md`; a
+      pre-release's open with the notice of
       `.github/pre-release-notice.md`: the file is not signed yet, Firefox and Firefox Beta refuse
       it, Zen, Developer Edition, Nightly and ESR install it with `xpinstall.signatures.required`
       set to `false` (which turns off the signature check for every add-on), and the file's
@@ -880,7 +884,8 @@ The maintainer makes the releases:
       pre-release; a release that is signed and published already stops it.
    3. It waits for the maintainer to approve the `release` environment. Then addons.mozilla.org
       signs the XPI on the channel (`web-ext sign`, with the channel's metadata from
-      `.github/amo-metadata/`), and the signed `zen-recorder-<version>.xpi` is attached.
+      `.github/amo-metadata/`), and the signed `zen-recorder-<version>.xpi` is attached, with its
+      label.
    4. It checks the XPI attached to the release (the version, the add-on id, the update manifest
       its channel needs or forbids, Mozilla's signature) and switches the pre-release to the
       release (`scripts/release/switch-to-signed-release.ts`): it deletes the unsigned file, sets

@@ -30,7 +30,7 @@ const NOT_TESTED_END_TO_END = [
   /^site\//,
   /^\.github\/ISSUE_TEMPLATE\//,
   /^\.github\/pull_request_template\.md$/,
-  /^\.github\/(release-notes-footer|pre-release-notice)\.md$/,
+  /^\.github\/(release-notes-footer|release-notes-downloads|pre-release-notice)\.md$/,
   /^\.github\/amo-metadata\//,
   /^\.github\/dependabot\.yml$/,
   /^\.github\/workflows\/(release|start-release|finish-release|soak|quality-baseline)\.yml$/,
