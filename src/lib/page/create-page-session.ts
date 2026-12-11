@@ -6,14 +6,14 @@
  */
 import { adaptVideoRate } from '@/lib/page/adapt-video-rate';
 import { audioOnlyReasonOf } from '@/lib/page/audio-only-reason-of';
-import { canStartAudioContext } from '@/lib/page/can-start-audio-context';
 import { createAudioStartWatch } from '@/lib/page/create-audio-start-watch';
-import { createAudioWarmup, type WarmContext } from '@/lib/page/create-audio-warmup';
+import type { WarmContext } from '@/lib/page/create-audio-warmup';
 import {
   type ChunkBacklog,
   createChunkSender,
   MAX_PENDING_BYTES,
 } from '@/lib/page/create-chunk-sender';
+import { createLateStart } from '@/lib/page/create-late-start';
 import { createLifecycleDriver } from '@/lib/page/create-lifecycle-driver';
 import {
   createMediaFactories,
@@ -24,11 +24,12 @@ import type { Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createMeetingReports } from '@/lib/page/create-meeting-reports';
 import { createMicMirror, type MicMirror } from '@/lib/page/create-mic-mirror';
 import { createMicWatcher } from '@/lib/page/create-mic-watcher';
-import { MIXER_CONTEXT_OPTIONS, type Mixer } from '@/lib/page/create-mixer';
+import type { Mixer } from '@/lib/page/create-mixer';
 import { createOwnShares } from '@/lib/page/create-own-shares';
 import { createPageBacklog } from '@/lib/page/create-page-backlog';
 import type { PageMessenger } from '@/lib/page/create-page-messenger';
 import { createPageNotes } from '@/lib/page/create-page-notes';
+import { createPageWarmup } from '@/lib/page/create-page-warmup';
 import type { Seen } from '@/lib/page/create-signal-events';
 import { createVideoGate } from '@/lib/page/create-video-gate';
 import { createVideoProbe, type ProbeVideo } from '@/lib/page/create-video-probe';
@@ -101,6 +102,13 @@ export interface PageSessionDeps extends MediaFactoryDeps {
    * `MAX_PENDING_BYTES`; test builds lower it so a run fills it in seconds.
    */
   backlogLimitBytes?: () => number;
+  /**
+   * The session starts after its page loaded: the add-on came to a tab already open (installed,
+   * enabled, or allowed by the browser's site access later). The page opened its microphone and
+   * its call before the hooks were there, so a recording would hold no sound: nothing records,
+   * and the snapshot says the tab needs a reload.
+   */
+  startedLate?: boolean;
 }
 
 interface ActiveRecording {
@@ -158,12 +166,13 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   const notes = createPageNotes(deps);
   const lifecycleConfig = () => pageLifecycleConfig(config);
 
-  const log = (level: 'info' | 'warn' | 'error', message: string): void => {
+  const log = (level: 'info' | 'warn' | 'error', message: string): void =>
     messenger.notify('page:log', { level, message });
-  };
   /** Whether the recording that runs has sound: a browser may run no audio at all. */
   const audioWatch = createAudioStartWatch({ log });
 
+  /** Nothing records in a tab the recorder came to after the page opened its call. */
+  const lateStart = createLateStart(deps.startedLate === true, log);
   const buildSnapshot = (): TabSnapshot => ({
     ...lifecycleSnapshot(lifecycle.state(), lifecycleConfig()),
     provider: provider.id,
@@ -176,6 +185,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     ...(active?.video ? { videoTiles: active.video.tileCount() } : {}),
     ...pageBacklog.snapshot(),
     ...audioWatch.snapshot(active?.id ?? null),
+    ...lateStart.snapshot(meeting.meetingId),
   });
 
   /** The snapshot as of now: re-reads the page, so a title that just appeared is in it. */
@@ -259,7 +269,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
           log('error', `encoder error: ${error.message}`);
         }
         // Not a Stop: the lifecycle restarts the recording, a bounded number of times.
-        dispatch({ type: 'recorderFailed', now: now() });
+        lifecycle.dispatch({ type: 'recorderFailed', now: now() });
       },
     };
     let video: VideoRecorder | null = null;
@@ -322,7 +332,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
         startNow(trigger);
         return;
       }
-      dispatch({ type: 'recorderFailed', now: now() });
+      lifecycle.dispatch({ type: 'recorderFailed', now: now() });
       return;
     }
     if (video && config.spoofVisibility) recording.uninstallSpoof = installVisibilitySpoof(win);
@@ -382,7 +392,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     startOnResume = null;
     const recording = release(reason);
     if (!recording) {
-      dispatch({ type: 'recorderStopped', now: now() });
+      lifecycle.dispatch({ type: 'recorderStopped', now: now() });
       return;
     }
     reportVideoPerf(recording, { nowPerf: win.performance.now(), log, final: true });
@@ -406,7 +416,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     // failed or filled up), until the extension has taken every chunk of that kind.
     await pageBacklog.whenRoom(recording.video !== null && videoGate.allows());
     // After an encoder failure the lifecycle starts the next recording right here.
-    dispatch({ type: 'recorderStopped', now: now() });
+    lifecycle.dispatch({ type: 'recorderStopped', now: now() });
     publishSnapshot(true);
   };
 
@@ -424,7 +434,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     const hasVideo = recording.video !== null;
     log('warn', formatBacklogFull({ recordingId: recording.id, hasVideo, backlog }));
     if (hasVideo) videoGate.fill();
-    dispatch({ type: 'restart', reason: 'backlog-full', now: now() });
+    lifecycle.dispatch({ type: 'restart', reason: 'backlog-full', now: now() });
   };
 
   const apply = (effects: LifecycleEffect[]): void => {
@@ -459,18 +469,17 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
           );
           break;
         case 'startRefused':
-          log('info', 'Record refused: the page names no meeting to record');
+          log('info', `Record refused: ${lateStart.refusal}`);
           break;
       }
     }
   };
 
   const lifecycle = createLifecycleDriver({ win, now, config: lifecycleConfig, apply });
-  const { dispatch } = lifecycle;
 
   /** The reducer's view of the page: what the provider reads plus what the capture reports. */
   const readInputs = (): LifecycleInputs => ({
-    isMeeting: meeting.meetingId !== null,
+    isMeeting: lateStart.records(meeting.meetingId),
     anyConnected: capture.anyConnected(),
     others: readCallState(meeting, capture).others,
     admitted: meeting.admitted,
@@ -489,7 +498,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     const inputs = readInputs();
     observe();
     dispatchedInputs = JSON.stringify(inputs);
-    dispatch({ type: 'inputs', inputs, now: now() });
+    lifecycle.dispatch({ type: 'inputs', inputs, now: now() });
     publishSnapshot();
   };
 
@@ -501,14 +510,14 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   const pollMeeting = (): void => {
     meeting = readMeeting();
     if (JSON.stringify(readInputs()) !== dispatchedInputs) updateInputs();
-    else dispatch({ type: 'tick', now: now() });
+    else lifecycle.dispatch({ type: 'tick', now: now() });
   };
 
   const command = (cmd: LifecycleCommand): void => {
     // Record is refused where the page names no meeting, so the page is read first, as at a tick:
     // a meeting shown since the last reading records, and a page that left one is refused.
     if (cmd === 'start') pollMeeting();
-    dispatch({ type: 'command', command: cmd, now: now() });
+    lifecycle.dispatch({ type: 'command', command: cmd, now: now() });
     publishSnapshot(true);
   };
 
@@ -518,12 +527,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
    * a meeting, again on every tick and when the page opens a microphone, the moments the browser
    * may start allowing it.
    */
-  const warmup = createAudioWarmup({
-    createContext: deps.createWarmContext ?? (() => new win.AudioContext(MIXER_CONTEXT_OPTIONS)),
-    canStart: () => canStartAudioContext(win.navigator),
-    now: () => win.performance.now(),
-    onLog: log,
-  });
+  const warmup = createPageWarmup({ win, createWarmContext: deps.createWarmContext, log });
 
   /** The microphone the page uses changed (opened, stopped, an older one again): follow it. */
   const mics = createMicWatcher({
@@ -571,10 +575,11 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   function configure(next: PageConfig): void {
     config = next;
     const { eventsProtocol, meetingNotes, bridgeId } = next;
+    lateStart.configured(bridgeId);
     // A recording that a new bridge configures went on across an extension reload.
     notes.configure({ eventsProtocol, meetingNotes, bridgeId }, active);
     videoProbe.refresh(config);
-    dispatch({ type: 'tick', now: now() });
+    lifecycle.dispatch({ type: 'tick', now: now() });
     // A configure may come from a bridge that was (re)loaded mid-recording: make sure its
     // background knows about the active recording before the next chunk arrives.
     if (active?.startedInfo) messenger.notify('page:recordingStarted', active.startedInfo);
@@ -595,7 +600,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
         watchNavigation(win, updateInputs),
         // What the page still holds goes to the bridge in the last task a page that goes away runs.
         onPageGone(win, messenger, () => {
-          dispatch({ type: 'pagehide', now: now() });
+          lifecycle.dispatch({ type: 'pagehide', now: now() });
           // Cut short once (see onPageGone), the first call may have left the stop to do.
           release('pagehide');
           notes.settleNow();
@@ -615,7 +620,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
         const recording = lifecycle.state()?.status === 'recording';
         if (videoGate.comesBack({ recording, pending: active?.sender.pending() ?? 1 })) {
           log('info', 'the extension took the backlog: recording with video again');
-          dispatch({ type: 'restart', reason: 'video-back', now: now() });
+          lifecycle.dispatch({ type: 'restart', reason: 'video-back', now: now() });
         }
         publishSnapshot();
       }, PAGE_TICK_MS);

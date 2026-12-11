@@ -59,6 +59,15 @@ describe('parseTabSnapshot', () => {
     expect(parseTabSnapshot(valid)).not.toHaveProperty('unknownAddress');
   });
 
+  it('accepts a page whose recorder started after it loaded, which only a reload makes record', () => {
+    const late = { ...valid, state: 'idle', reloadNeeded: true } as const;
+    expect(parseTabSnapshot(late)).toEqual(late);
+  });
+
+  it('leaves the reload out of a snapshot from a page session older than it', () => {
+    expect(parseTabSnapshot(valid)).not.toHaveProperty('reloadNeeded');
+  });
+
   it('accepts a recording with video whose audio has not started', () => {
     const silent = { ...valid, state: 'recording', noAudio: true } as const;
     expect(parseTabSnapshot(silent)).toEqual(silent);
@@ -95,6 +104,7 @@ describe('parseTabSnapshot', () => {
     ['an encoder that gave up, said otherwise', { ...valid, encoderGaveUp: 'yes' }],
     ['an unknown address, said otherwise', { ...valid, unknownAddress: false }],
     ['missing audio, said otherwise', { ...valid, noAudio: false }],
+    ['a reload needed, said otherwise', { ...valid, reloadNeeded: false }],
     ['missing field', { ...valid, title: undefined }],
     ['not an object', 'x'],
   ])('rejects %s', (_label, input) => {

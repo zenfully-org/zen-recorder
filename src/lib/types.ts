@@ -473,6 +473,13 @@ export interface TabSnapshot {
    */
   unknownAddress?: true;
   /**
+   * The page's recorder started after the page had loaded (the add-on installed or enabled on a
+   * tab already open, or allowed there later), so its hooks missed the microphone and the call the
+   * page had opened: nothing records, automatically or on Record, until the tab is reloaded. Said
+   * while the page names a meeting. Absent otherwise, and from older page sessions.
+   */
+  reloadNeeded?: true;
+  /**
    * A recording with video whose audio has not started a few seconds into its file: the browser
    * runs no audio in the tab, so the file has no sound until it does. Absent otherwise, and from
    * older page sessions.

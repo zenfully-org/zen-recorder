@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TabSnapshot } from '@/lib/types';
 import { offersRecord } from './offers-record';
 
-type Offered = Pick<TabSnapshot, 'state' | 'meetingCode' | 'unknownAddress'>;
+type Offered = Pick<TabSnapshot, 'state' | 'meetingCode' | 'unknownAddress' | 'reloadNeeded'>;
 
 describe('offersRecord', () => {
   it.each<[string, Offered, boolean]>([
@@ -17,6 +17,12 @@ describe('offersRecord', () => {
     [
       'in a call at an address it does not know',
       { state: 'idle', meetingCode: null, unknownAddress: true },
+      false,
+    ],
+    // Its recorder came after the page had opened its microphone and call: no sound to record.
+    [
+      'in a tab whose recorder started after it loaded',
+      { state: 'idle', meetingCode: 'abc-defg-hij', reloadNeeded: true },
       false,
     ],
   ])('%s: %j', (_label, snapshot, offered) => {

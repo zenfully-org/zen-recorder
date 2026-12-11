@@ -297,6 +297,15 @@ carries out the effects it returns. The statuses are `idle → waiting → recor
   recording" and "Unknown address" without a Record button, and the popup and the toolbar badge
   say the same. Only Meet reads that state: Zoom counts the user let in only at a meeting number it
   reads in the address, and Teams names a call by its call screen wherever it is.
+- **A recorder that came after the page:** the browser puts the add-on's scripts into a tab that
+  was open before it (an install, an enable, site access given later), after the page opened its
+  microphone and its call, so the hooks that hear them were not there. The recorder knows it from
+  the document's state when it starts (no longer `loading`, which every `document_start` script
+  sees; an extension reload changes nothing, since the running page session claims the page).
+  The page is no meeting to the reducer, so nothing records, automatically or on Record; the page
+  session says so in Diagnostics, once to each bridge that configures it, and the snapshot says it
+  while the page names a meeting (`reloadNeeded`): the status card says "Not recording" and
+  "Reload needed" without a Record button, and the popup and the toolbar badge say the same.
 - **A call on a screen the provider does not know:** a service redraws its call UI now and then
   (Teams moved its call toolbar out of the call screen into the app's header in December 2026, and
   a provider that looked for it inside the call screen saw no call). A provider reads each screen

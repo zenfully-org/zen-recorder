@@ -29,6 +29,8 @@ const schema = z.object({
   unknownAddress: z.literal(true).optional(),
   // Added later still. Absent while the audio runs, without video, or from older page sessions.
   noAudio: z.literal(true).optional(),
+  // Added later still. Absent from a recorder that started with its page, or from older ones.
+  reloadNeeded: z.literal(true).optional(),
 });
 
 /** Validates a TabSnapshot coming from the page; null when malformed. */
@@ -43,6 +45,7 @@ export function parseTabSnapshot(input: unknown): TabSnapshot | null {
     encoderGaveUp,
     unknownAddress,
     noAudio,
+    reloadNeeded,
     ...snapshot
   } = result.data;
   return {
@@ -54,5 +57,6 @@ export function parseTabSnapshot(input: unknown): TabSnapshot | null {
     ...(encoderGaveUp ? { encoderGaveUp } : {}),
     ...(unknownAddress ? { unknownAddress } : {}),
     ...(noAudio ? { noAudio } : {}),
+    ...(reloadNeeded ? { reloadNeeded } : {}),
   };
 }

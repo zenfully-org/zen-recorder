@@ -76,6 +76,21 @@ describe('describeTabAlert', () => {
     });
   });
 
+  it('says a recorder that came after the page loaded records nothing, and to reload the tab', () => {
+    expect(describeTabAlert({ reloadNeeded: true })).toMatchObject({
+      kind: 'reload-needed',
+      nothingRecords: true,
+      label: 'Reload needed',
+      detail: expect.stringMatching(
+        /^Nothing records: Zen Recorder started after this page loaded, so it cannot hear the call\. Reload this tab/,
+      ),
+      toast: expect.stringMatching(/^Zen Recorder: nothing records in this tab.* Reload the tab/),
+      toolbar: expect.stringMatching(
+        /^Zen Recorder: reload needed\. Nothing records: a meeting tab .* Reload that tab/,
+      ),
+    });
+  });
+
   // The toolbar button belongs to the browser window, whichever tab is in front: "this tab" there
   // would point at the wrong one.
   it.each([
@@ -84,13 +99,14 @@ describe('describeTabAlert', () => {
     ['waiting', { backlogFull: 'waiting' }],
     ['encoder-gave-up', { encoderGaveUp: true }],
     ['unknown-address', { unknownAddress: true }],
+    ['reload-needed', { reloadNeeded: true }],
   ] as const)('names no tab as "this tab" in the toolbar words (%s)', (_kind, fault) => {
     expect(describeTabAlert(fault)?.toolbar).not.toMatch(/this tab/i);
   });
 
   // A file without sound loses more of a meeting than one without video; a fault where nothing
   // records at all loses more still.
-  it('ranks the faults from the video that stopped to the address it does not know', () => {
+  it('ranks the faults from the video that stopped to the tab that needs a reload', () => {
     const severity = (fault: Parameters<typeof describeTabAlert>[0]) =>
       describeTabAlert(fault)?.severity;
     expect([
@@ -99,7 +115,8 @@ describe('describeTabAlert', () => {
       severity({ backlogFull: 'waiting' }),
       severity({ encoderGaveUp: true }),
       severity({ unknownAddress: true }),
-    ]).toEqual([1, 2, 3, 4, 5]);
+      severity({ reloadNeeded: true }),
+    ]).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('says nothing records over the missing audio, and the missing audio over the stopped video', () => {
@@ -112,6 +129,12 @@ describe('describeTabAlert', () => {
   it('says the address is unknown over every other fault', () => {
     const all = { unknownAddress: true, encoderGaveUp: true, backlogFull: 'waiting' } as const;
     expect(describeTabAlert(all)?.kind).toBe('unknown-address');
+  });
+
+  // Nothing in the tab records until it is reloaded, and only then can the address be read anew.
+  it('says the tab needs a reload over every other fault', () => {
+    const all = { reloadNeeded: true, unknownAddress: true, encoderGaveUp: true } as const;
+    expect(describeTabAlert(all)?.kind).toBe('reload-needed');
   });
 
   // The person can do something about it now (press Record); a full backlog waits for the disk.

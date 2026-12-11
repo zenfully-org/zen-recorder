@@ -2,22 +2,28 @@
  * What the person recording reads when a meeting tab cannot record as it should, a fault that
  * lasts and that the snapshot says: the page holds as much as it may of what could not be saved
  * yet (`backlogFull`), a recording's audio has not started (`noAudio`), the recorder gave up on a
- * broken encoder (`encoderGaveUp`), or the call's address names no meeting the recorder knows
- * (`unknownAddress`). A few words, the whole of it, the toast that tells it once, and the toolbar
+ * broken encoder (`encoderGaveUp`), the call's address names no meeting the recorder knows
+ * (`unknownAddress`), or the recorder started after the page loaded and only a reload makes it
+ * record (`reloadNeeded`). A few words, the whole of it, the toast that tells it once, and the toolbar
  * button's title. The status card, the popup and the toolbar say it in the same words.
  */
 import type { BacklogFull, TabSnapshot } from '@/lib/types';
 
 /** Which fault a tab shows, from the least to the most pressing. */
-export type TabAlertKind = BacklogFull | 'no-audio' | 'encoder-gave-up' | 'unknown-address';
+export type TabAlertKind =
+  | BacklogFull
+  | 'no-audio'
+  | 'encoder-gave-up'
+  | 'unknown-address'
+  | 'reload-needed';
 
 export interface TabAlert {
   kind: TabAlertKind;
   /**
    * How pressing it is: 1 the video stopped, 2 the recording has no sound, 3 nothing records until
    * the extension takes what the page holds, 4 nothing records until the person presses Record,
-   * 5 nothing records in this call at all. Where only one fault can show, the more pressing one
-   * does.
+   * 5 nothing records in this call at all, 6 nothing records in this tab until it is reloaded.
+   * Where only one fault can show, the more pressing one does.
    */
   severity: number;
   /** True when nothing records while it lasts: the tab says "Not recording", not its state. */
@@ -85,10 +91,23 @@ const ALERTS: Record<TabAlertKind, Omit<TabAlert, 'kind'>> = {
     toolbar:
       'Zen Recorder: unknown address. Nothing records: a meeting tab is in a call whose address is new to Zen Recorder. Check for an update.',
   },
+  'reload-needed': {
+    severity: 6,
+    nothingRecords: true,
+    label: 'Reload needed',
+    detail:
+      'Nothing records: Zen Recorder started after this page loaded, so it cannot hear the call. Reload this tab to record its calls; a call in progress has to be joined again.',
+    toast:
+      'Zen Recorder: nothing records in this tab, because Zen Recorder started after the page loaded. Reload the tab to record its calls.',
+    toolbar:
+      'Zen Recorder: reload needed. Nothing records: a meeting tab was open before Zen Recorder started in it. Reload that tab to record its calls.',
+  },
 };
 
 /** The fault the tab shows: the one that leaves the person the least to do. */
 function kindOf(snapshot: AlertFaults): TabAlertKind | undefined {
+  // Nothing records in this tab until it is reloaded, and the reload reads the address anew.
+  if (snapshot.reloadNeeded) return 'reload-needed';
   // Nothing records in this call whatever the person does here.
   if (snapshot.unknownAddress) return 'unknown-address';
   // The person can act on it now: Record tries again. A full backlog waits for the disk.
@@ -101,7 +120,7 @@ function kindOf(snapshot: AlertFaults): TabAlertKind | undefined {
 /** What the words read of a tab's snapshot. */
 export type AlertFaults = Pick<
   TabSnapshot,
-  'backlogFull' | 'noAudio' | 'encoderGaveUp' | 'unknownAddress'
+  'backlogFull' | 'noAudio' | 'encoderGaveUp' | 'unknownAddress' | 'reloadNeeded'
 >;
 
 export function describeTabAlert(snapshot: AlertFaults): TabAlert | null {
