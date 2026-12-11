@@ -44,6 +44,7 @@ on:
       - .github/workflows/release.yml
       - .github/amo-metadata/**
       - .github/release-notes-footer.md
+      - .github/release-notes-downloads.md
       - .github/pre-release-notice.md
       - .nvmrc
       - README-REVIEWERS.md
@@ -197,8 +198,9 @@ jobs:
           jq '{version, minimum_chrome_version, key: (.key != null)}' .output/chrome-mv3/manifest.json
 
       # The release's notes, and the pre-release's: the same, opening with the notice of
-      # .github/pre-release-notice.md and the unsigned XPI's SHA-256.
-      - name: Release notes (the version's CHANGELOG.md section, the install steps, the notice)
+      # .github/pre-release-notice.md and the unsigned XPI's SHA-256. Both start with
+      # .github/release-notes-downloads.md, which file is for which browser.
+      - name: Release notes (which file to download, the version's CHANGELOG.md section, the install steps, the notice)
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -270,12 +272,13 @@ jobs:
       # No approval: starting the release is the maintainer's decision, and the unsigned XPI is
       # what the release built and checked. Everyone can download it while AMO reviews the version;
       # the notice says who can install it and how. A re-run refreshes the pre-release (or turns a
-      # draft into it); a release that is published already, signed, is left alone.
+      # draft into it); a release that is published already, signed, is left alone. The release
+      # page shows each file by its label (`<file>#<label>`), which says the browser it is for.
       - name: Publish the pre-release with the unsigned XPI
         run: |
-          xpi="release/zen-recorder-$VERSION-unsigned.xpi"
-          chrome="release/zen-recorder-$VERSION-chrome.zip"
-          sources="release/zen-recorder-$VERSION-sources.zip"
+          xpi="release/zen-recorder-$VERSION-unsigned.xpi#Firefox, Zen and Firefox-based browsers, unsigned until Mozilla signs it: zen-recorder-$VERSION-unsigned.xpi"
+          chrome="release/zen-recorder-$VERSION-chrome.zip#Google Chrome and Chromium-based browsers: zen-recorder-$VERSION-chrome.zip"
+          sources="release/zen-recorder-$VERSION-sources.zip#Source code this version was built from (not for installing): zen-recorder-$VERSION-sources.zip"
           title="Zen Recorder $VERSION (unsigned pre-release)"
           if state="$(gh release view "$TAG" --json isDraft,isPrerelease \
             --jq '"\(.isDraft) \(.isPrerelease)"' 2>/dev/null)"; then
@@ -346,6 +349,8 @@ jobs:
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "VERSION=$version" >>"$GITHUB_ENV"
           echo "XPI=zen-recorder-$version.xpi" >>"$GITHUB_ENV"
+          # What the release page shows for the signed file, in place of its name.
+          echo "XPI_LABEL=Firefox, Zen and Firefox-based browsers: zen-recorder-$version.xpi" >>"$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
@@ -397,7 +402,7 @@ jobs:
             exit 1
           fi
           mv "${signed[0]}" "$XPI"
-          gh release upload "$TAG" "$XPI" --clobber
+          gh release upload "$TAG" "$XPI#$XPI_LABEL" --clobber
 
       # The publish mode finishes a release whose signing timed out: once AMO approved the
       # version, its signed file comes from AMO's API, unless one was attached to the release by
@@ -415,7 +420,7 @@ jobs:
           fi
           pnpm exec tsx scripts/release/fetch-signed-xpi.ts --version "$VERSION" \
             --channel "$CHANNEL" --out "$XPI"
-          gh release upload "$TAG" "$XPI" --clobber
+          gh release upload "$TAG" "$XPI#$XPI_LABEL" --clobber
 
       # What the release offers is what gets checked and hashed, however it got there.
       - name: Check the XPI attached to the release

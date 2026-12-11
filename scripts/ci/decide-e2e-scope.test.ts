@@ -82,6 +82,7 @@ describe('decideE2eScope', () => {
     '.github/ISSUE_TEMPLATE/bug.yml',
     '.github/pull_request_template.md',
     '.github/release-notes-footer.md',
+    '.github/release-notes-downloads.md',
     '.github/pre-release-notice.md',
     '.github/amo-metadata/listed.json',
     '.github/dependabot.yml',

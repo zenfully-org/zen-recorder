@@ -1,5 +1,6 @@
 /**
- * Writes the notes of a version's GitHub Release (`buildReleaseNotes`): its CHANGELOG.md section
+ * Writes the notes of a version's GitHub Release (`buildReleaseNotes`): which file is for which
+ * browser (`.github/release-notes-downloads.md`), its CHANGELOG.md section
  * (`scripts/release-notes.sh`), then the install steps of `.github/release-notes-footer.md`. With
  * `--unsigned-xpi`, the notes of its pre-release instead: the notice of
  * `.github/pre-release-notice.md` first, with the version and that XPI's SHA-256. The files are
@@ -66,18 +67,21 @@ function readChanges(version: string): string {
 
 const options = parseOptions();
 const changes = readChanges(options.version);
+const downloads = read(path.join(REPO, '.github/release-notes-downloads.md')).toString();
 const footer = read(path.join(REPO, '.github/release-notes-footer.md')).toString();
 const preRelease =
   options.unsignedXpi === undefined
     ? undefined
     : {
         notice: read(path.join(REPO, '.github/pre-release-notice.md')).toString(),
-        version: options.version,
         sha256: createHash('sha256').update(read(options.unsignedXpi)).digest('hex'),
       };
 
 try {
-  writeFileSync(options.out, buildReleaseNotes({ changes, footer, preRelease }));
+  writeFileSync(
+    options.out,
+    buildReleaseNotes({ version: options.version, changes, downloads, footer, preRelease }),
+  );
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error), 1);
 }
