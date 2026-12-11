@@ -25,9 +25,24 @@ interface Candidate {
   id: string;
 }
 
+function hasBox(element: Element): boolean {
+  const { width, height } = element.getBoundingClientRect();
+  return width > 0 && height > 0;
+}
+
+/**
+ * The tile's laid-out video, else its first. Meet reuses its `<video>` elements: once the user
+ * stops presenting, their tile can hold a hidden one (no box, no stream) before the one that plays
+ * the camera, and the first alone made the rest of the meeting an initials placeholder.
+ */
+function videoOf(container: Element): HTMLVideoElement | null {
+  const videos = [...container.querySelectorAll('video')];
+  return videos.find(hasBox) ?? videos[0] ?? null;
+}
+
 function fromContainers(root: ParentNode, selector: string, keepWithoutVideo = false): Candidate[] {
   return [...root.querySelectorAll(selector)].flatMap((container, index) => {
-    const video = container.querySelector('video');
+    const video = videoOf(container);
     const participant = container.getAttribute('data-participant-id');
     if (participant === null || (!video && !keepWithoutVideo)) return [];
     const media = container.getAttribute('data-tile-media-id');
@@ -53,11 +68,6 @@ function readName(container: Element): string | null {
 function isSelfTile(container: Element): boolean {
   const text = container.textContent || '';
   return SELF_LIGATURES.some((ligature) => text.includes(ligature));
-}
-
-function hasBox(element: Element): boolean {
-  const { width, height } = element.getBoundingClientRect();
-  return width > 0 && height > 0;
 }
 
 function readTile({ container, video, id }: Candidate): VideoTile {
