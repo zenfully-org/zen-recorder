@@ -1,7 +1,9 @@
 /**
  * Finalizes recordings left behind by a crash, tab close or extension restart. Recordings that a
  * connected tab still claims are skipped. Never rejects: a recording that cannot be recovered is
- * logged and the pass goes on with the next one.
+ * logged and the pass goes on with the next one. A `recording` no tab claims that is not quiet long
+ * enough yet is left too, and the pass says when the earliest such one counts as abandoned: a
+ * browser started again seconds after it was killed holds one, and no later start may come.
  */
 import { ABANDONED_AFTER_MS, isAbandonedRecording } from '@/lib/background/is-abandoned-recording';
 import { isRecoveredRecording } from '@/lib/background/is-recovered-recording';
@@ -25,7 +27,14 @@ export interface RecoverOrphansDeps {
 /** What the pass saves when no connected tab claims it; a `recording` one once it is abandoned. */
 const ORPHANED: readonly RecordingMeta['status'][] = ['interrupted', 'ended', 'finalizing'];
 
-export async function recoverOrphans(deps: RecoverOrphansDeps): Promise<string[]> {
+export interface RecoveryResult {
+  /** The recordings it saved. */
+  recovered: string[];
+  /** When the earliest unclaimed `recording` it left counts as abandoned, if it left one. */
+  comeBackAt?: number;
+}
+
+export async function recoverOrphans(deps: RecoverOrphansDeps): Promise<RecoveryResult> {
   const claimedIds = new Set(deps.claimedIds());
   const now = deps.now ?? (() => Date.now());
   const staleMs = deps.staleMs ?? ABANDONED_AFTER_MS;
@@ -38,6 +47,9 @@ export async function recoverOrphans(deps: RecoverOrphansDeps): Promise<string[]
     return [];
   });
   const recovered: string[] = [];
+  const quietSince = recordings
+    .filter((meta) => meta.status === 'recording' && !claimedIds.has(meta.id) && !isOrphan(meta))
+    .map((meta) => meta.lastChunkAt ?? meta.startedAt);
   for (const meta of recordings.filter(isOrphan)) {
     try {
       if (meta.status === 'recording' || meta.status === 'interrupted') {
@@ -56,5 +68,7 @@ export async function recoverOrphans(deps: RecoverOrphansDeps): Promise<string[]
       deps.warn(`could not recover ${meta.id}:`, error);
     }
   }
-  return recovered;
+  return quietSince.length === 0
+    ? { recovered }
+    : { recovered, comeBackAt: Math.min(...quietSince) + staleMs };
 }
