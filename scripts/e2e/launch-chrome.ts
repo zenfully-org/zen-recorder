@@ -10,7 +10,8 @@
  * download by a GUID when the DevTools protocol sets the folder instead.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import puppeteer, { type Browser } from 'puppeteer';
@@ -80,9 +81,16 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
   // The fake pages read the status card through the root the test build hands them.
   handCardsOverInEveryTab(browser);
   await Promise.all((await browser.pages()).map((page) => handCardOver(page)));
-  // A profile of its own goes with the browser; a kept one stays for the next start.
+  // A profile of its own goes with the browser; a kept one stays for the next start. Chrome's
+  // processes can still write to it once the connection is gone, and a folder that refills as it
+  // is deleted threw ENOTEMPTY from this handler and ended a CI run whose scenarios had passed:
+  // the delete tries again, and a profile left in the temporary folder is only said.
   if (!options.profileDir) {
-    browser.on('disconnected', () => rmSync(profileDir, { recursive: true, force: true }));
+    browser.on('disconnected', () => {
+      rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(
+        (error: unknown) => console.warn(`could not delete Chrome's profile ${profileDir}:`, error),
+      );
+    });
   }
   return browser;
 }
