@@ -20,6 +20,7 @@ function setup(
      * handed the method as it was before.
      */
     pagePatchesAddModule?: boolean;
+    processorTime?: AudioTapDeps['processorTime'];
   } = {},
 ) {
   const context = createFakeAudioContext({
@@ -58,6 +59,7 @@ function setup(
       : {}),
     ...(options.file === undefined ? {} : { moduleFile: () => (options.file ? FILE_URL : null) }),
     ...(addModule ? { addModule } : {}),
+    ...(options.processorTime ? { processorTime: options.processorTime } : {}),
     setTimeout: (handler, ms) => window.setTimeout(handler, ms),
     clearTimeout: (id) => window.clearTimeout(id),
     onSamples: (s) => received.push(s),
@@ -230,6 +232,21 @@ describe('createAudioTap', () => {
     if (!lagging) throw new Error('no processor');
     lagging.delaySeconds = 0.3;
     lagging.emitAudio(new Float32Array(16384));
+    expect(received.map((s) => s.frame)).toEqual([48_000, 64_384]);
+  });
+
+  it("stamps processor buffers from Chromium's playbackTime, a buffer after the page took the event", async () => {
+    const { context, received, tap, processor } = setup({
+      processorTime: 'buffer-after-dispatch',
+    });
+    await tap.ready;
+    context.advanceGraph(1);
+    const node = processor();
+    if (!node) throw new Error('no processor');
+    node.chromiumTime = true;
+    node.emitAudio(new Float32Array(16384));
+    node.delaySeconds = 0.3;
+    node.emitAudio(new Float32Array(16384));
     expect(received.map((s) => s.frame)).toEqual([48_000, 64_384]);
   });
 

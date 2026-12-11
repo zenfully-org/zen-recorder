@@ -27,7 +27,8 @@
  *     to 40 ms before the end). The audio ends on a 20 ms Opus frame, and the clock reads the audio
  *     graph through a busy main thread: 50 ms leaves room for both. Audio from after the Stop in
  *     the file fails it: a ScriptProcessor that kept the rest of its 341 ms buffer ran 140-300 ms
- *     past the stop.
+ *     past the stop. Chrome's MediaRecorder may end its file up to two of its Opus buffers more
+ *     before the stop (`MEDIA_RECORDER_TAIL_MS`).
  */
 import path from 'node:path';
 import type { Page } from 'puppeteer';
@@ -35,6 +36,7 @@ import { z } from 'zod';
 import {
   currentRecordingId,
   describeWebm,
+  E2E_BROWSER,
   inspectWebm,
   levelsOverTime,
   listWebm,
@@ -61,6 +63,16 @@ const PAUSE_MS = 3_000;
 const PAUSE_TOLERANCE_MS = 1_000;
 /** How far the stop, where the notes place it, may be from the end of the file. */
 const STOP_TOLERANCE_MS = 50;
+/**
+ * How much audio from just before the Stop a MediaRecorder file may leave out. Chrome's recorder
+ * encodes Opus in 60 ms buffers, each once a whole one has come, and drops the part of one it holds
+ * at the stop (`AudioTrackOpusEncoder::EncodeAudio`, in Chromium's
+ * `third_party/blink/renderer/modules/mediarecorder/audio_track_opus_encoder.cc`), and the audio
+ * still on its way to its encoder: on the fixture's busy page its files ended 57-111 ms before the
+ * stop (five runs), in an idle page 8-71 ms. Firefox's encodes what it holds at the end of the
+ * stream.
+ */
+const MEDIA_RECORDER_TAIL_MS = E2E_BROWSER === 'chrome' ? 120 : 0;
 /** How long a silence the file may hold where the pause was cut out (an Opus frame is 20 ms). */
 const GAP_TOLERANCE_MS = 30;
 /** The slices the level is measured in around the pause, and the level of silence. */
@@ -109,11 +121,20 @@ async function withSaveHeld<T>(page: Page, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** What is wrong with the stop, as the page stamped it and as the notes place it, at `fileMs`. */
-function stopProblems(stopMs: number, notesMs: number | undefined, fileMs: number): string[] {
+/**
+ * What is wrong with the stop, as the page stamped it and as the notes place it, at `fileMs`; the
+ * file may end up to `tailMs` more before the stop.
+ */
+function stopProblems(
+  stop: { stopMs: number; notesMs: number | undefined; tailMs: number },
+  fileMs: number,
+): string[] {
+  const { stopMs, notesMs, tailMs } = stop;
   const off = (ms: number): string | null => {
     const delta = ms - fileMs;
-    return Math.abs(delta) > STOP_TOLERANCE_MS ? `${delta.toFixed(0)} ms` : null;
+    return delta < -STOP_TOLERANCE_MS || delta > STOP_TOLERANCE_MS + tailMs
+      ? `${delta.toFixed(0)} ms`
+      : null;
   };
   const clock = off(stopMs);
   const notes = notesMs === undefined ? null : off(notesMs);
@@ -139,7 +160,11 @@ function silenceAtPause(file: string, pauseS: number): number {
 }
 
 /** Records with a pause and a mute; checks the clock against the file and the notes. */
-async function recordOnce(page: Page, before: ReadonlySet<string>, label: string): Promise<void> {
+async function recordOnce(
+  page: Page,
+  before: ReadonlySet<string>,
+  { label, tailMs }: { label: string; tailMs: number },
+): Promise<void> {
   const since = Date.now();
   await page.click('#start');
   await waitFor('recording', async () => (await overlayState(page)) === 'recording', 20_000);
@@ -195,7 +220,7 @@ async function recordOnce(page: Page, before: ReadonlySet<string>, label: string
     `  ${label}: where the pause was cut out, at ${notesPause?.mediaMs ?? '?'} ms, the file holds ${gapMs ?? '?'} ms of silence`,
   );
   const problems = [
-    ...stopProblems(stopMs, notesStop?.mediaMs, fileMs),
+    ...stopProblems({ stopMs, notesMs: notesStop?.mediaMs, tailMs }, fileMs),
     ...(gapMs === null ? ['the notes have no pause'] : []),
     ...(gapMs !== null && gapMs > GAP_TOLERANCE_MS
       ? [`${gapMs} ms of silence where the pause was cut out: audio lost after the Resume`]
@@ -233,7 +258,10 @@ async function recordMode(
     if (mode === 'processor') {
       await page.evaluate(() => Reflect.deleteProperty(window, 'AudioWorkletNode'));
     }
-    await recordOnce(page, before, label);
+    await recordOnce(page, before, {
+      label,
+      tailMs: mode === 'audio only' ? MEDIA_RECORDER_TAIL_MS : 0,
+    });
   } finally {
     if (mode === 'audio only') await probe(page, 'settings:video-on');
   }

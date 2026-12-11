@@ -31,8 +31,11 @@ export interface VideoRecorderDeps {
   onChunk: (chunk: EncodedChunk) => void;
   onError: (error: Error) => void;
   onLog?: (message: string) => void;
-  /** Where else the audio tap may load its worklet's module, and through what (`createAudioTap`). */
-  tapModule?: Pick<AudioTapDeps, 'moduleFile' | 'addModule'>;
+  /**
+   * What the audio tap takes from the browser (`createAudioTap`): where else it may load its
+   * worklet's module, through what, and what a ScriptProcessor's `playbackTime` says.
+   */
+  tap?: Pick<AudioTapDeps, 'moduleFile' | 'addModule' | 'processorTime'>;
   /** How the recorder hands its chunks over (`ChunkPayload`); Blobs by default. */
   payload?: ChunkPayload;
   /** The colour space the browser converts a canvas frame with (`Platform.canvasColour`). */
@@ -94,7 +97,7 @@ function createPageAudioTap(
     AudioWorkletNode: win.AudioWorkletNode,
     createObjectURL: (blob) => win.URL.createObjectURL(blob),
     revokeObjectURL: (url) => win.URL.revokeObjectURL(url),
-    ...deps.tapModule,
+    ...deps.tap,
     setTimeout: (handler, ms) => win.setTimeout(handler, ms),
     clearTimeout: (id) => win.clearTimeout(id),
   });

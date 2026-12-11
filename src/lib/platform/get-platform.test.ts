@@ -21,6 +21,7 @@ describe('getPlatform', () => {
         fullRange: false,
       },
       contentScriptsAfterUpdate: 'browser',
+      processorTime: 'input-end',
     });
   });
 
@@ -35,6 +36,7 @@ describe('getPlatform', () => {
       canvasColour: null,
       // Chrome leaves the tabs open at an update without the new content scripts.
       contentScriptsAfterUpdate: 'background',
+      processorTime: 'buffer-after-dispatch',
     });
   });
 

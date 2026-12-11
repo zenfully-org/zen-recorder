@@ -22,6 +22,11 @@ export interface FakeScriptProcessor extends ScriptProcessorNode, Connections {
   emitAudio(samples: Float32Array<ArrayBuffer>): void;
   /** Added to the `playbackTime` of every buffer after the first (Gecko's `DelaySoFar`). */
   delaySeconds: number;
+  /**
+   * Chromium's `playbackTime` instead: one buffer after the graph's time when the page handles the
+   * event, so every buffer's, the first's too, adds `delaySeconds`.
+   */
+  chromiumTime: boolean;
   /** While true, rendered buffers wait in `queued`: a main thread too busy to take them. */
   holdEvents: boolean;
   queued: AudioProcessingEvent[];
@@ -267,16 +272,19 @@ function createScriptProcessor(
     bufferSize,
     onaudioprocess: null,
     delaySeconds: 0,
+    chromiumTime: false,
     holdEvents: false,
     queued: [],
     emitAudio: (samples) => {
       graph.rendered += samples.length;
-      const delay = emitted++ === 0 ? 0 : node.delaySeconds;
+      const first = emitted++ === 0;
+      const delay = first && !node.chromiumTime ? 0 : node.delaySeconds;
+      const ahead = node.chromiumTime ? samples.length : 0;
       node.queued.push(
         Object.assign(new Event('audioprocess'), {
           inputBuffer: createAudioBuffer(samples, graph.sampleRate),
           outputBuffer: createAudioBuffer(new Float32Array(samples.length), graph.sampleRate),
-          playbackTime: graph.rendered / graph.sampleRate + delay,
+          playbackTime: (graph.rendered + ahead) / graph.sampleRate + delay,
         }),
       );
       if (!node.holdEvents) node.deliver();

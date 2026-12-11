@@ -1,3 +1,5 @@
+import type { ProcessorTime } from '@/lib/page/create-audio-tap';
+
 /**
  * What the recorder does differently in each browser it is built for. The code is one: WXT builds
  * it once per browser, each entrypoint reads its row here once (`import.meta.env.BROWSER`, a
@@ -47,6 +49,12 @@ export interface Platform {
    * recorder with no bridge), so the background does it there (`injectContentScripts`).
    */
   contentScriptsAfterUpdate: 'browser' | 'background';
+  /**
+   * What a ScriptProcessor event's `playbackTime` says, which places the audio tap's first buffer
+   * where no AudioWorklet runs (`ProcessorTime`): Gecko's graph time at the input buffer's end, or
+   * Chromium's one buffer after the graph's time when the page handles the event.
+   */
+  processorTime: ProcessorTime;
 }
 
 /**
@@ -72,6 +80,7 @@ const PLATFORMS: Record<string, Platform> = {
     extensionScheme: 'moz-extension',
     canvasColour: FIREFOX_CANVAS_COLOUR,
     contentScriptsAfterUpdate: 'browser',
+    processorTime: 'input-end',
   },
   chrome: {
     portMessages: 'json',
@@ -82,6 +91,7 @@ const PLATFORMS: Record<string, Platform> = {
     extensionScheme: 'chrome-extension',
     canvasColour: null,
     contentScriptsAfterUpdate: 'background',
+    processorTime: 'buffer-after-dispatch',
   },
 };
 

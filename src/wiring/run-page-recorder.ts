@@ -62,8 +62,9 @@ export function runPageRecorder(options: PageRecorderOptions): void {
     );
     const addModule =
       typeof window.AudioWorklet === 'function' ? window.AudioWorklet.prototype.addModule : null;
-    const tapModule = {
+    const tap = {
       moduleFile,
+      processorTime: platform.processorTime,
       ...(addModule
         ? {
             addModule: (worklet: AudioWorklet, url: string) =>
@@ -86,7 +87,7 @@ export function runPageRecorder(options: PageRecorderOptions): void {
         ? { createSink: () => window.document.createElement('audio') }
         : {}),
       ...(platform.canvasColour ? { canvasColour: platform.canvasColour } : {}),
-      createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tapModule }),
+      createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tap }),
     });
   });
   if (!session) return;
