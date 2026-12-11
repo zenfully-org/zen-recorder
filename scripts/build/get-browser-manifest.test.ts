@@ -36,10 +36,10 @@ describe('getBrowserManifest', () => {
     );
   });
 
-  it('refuses a release channel on Chrome: only the Firefox build has one', () => {
-    expect(() => getBrowserManifest('chrome', 'self')).toThrow(
-      'ZEN_RECORDER_CHANNEL applies to the Firefox build only',
-    );
+  // `pnpm install` runs `wxt prepare`, whose browser is Chrome, in the release's environment: the
+  // unlisted release sets the channel for the whole rebuild from the sources zip.
+  it('ignores the release channel on Chrome: only the Firefox build names an update manifest', () => {
+    expect(getBrowserManifest('chrome', 'self')).toEqual(getBrowserManifest('chrome', undefined));
   });
 });
 

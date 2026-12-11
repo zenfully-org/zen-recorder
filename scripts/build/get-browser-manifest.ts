@@ -25,8 +25,8 @@ export interface BrowserManifest {
 
 /**
  * The manifest keys of the build for `browser` (WXT's target), with the release channel the
- * Firefox build reads from `ZEN_RECORDER_CHANNEL`. An unknown browser throws: its build would
- * otherwise ship without the keys it needs.
+ * Firefox build reads from `ZEN_RECORDER_CHANNEL` (the Chrome build has no update manifest to name).
+ * An unknown browser throws: its build would otherwise ship without the keys it needs.
  */
 export function getBrowserManifest(browser: string, channel: string | undefined): BrowserManifest {
   if (browser === 'firefox') {
@@ -40,7 +40,8 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
     };
   }
   if (browser === 'chrome') {
-    if (channel) throw new Error('ZEN_RECORDER_CHANNEL applies to the Firefox build only');
+    // The channel names Firefox's update manifest; Chrome updates an unpacked extension only when
+    // its folder changes, so its build ignores it.
     return {
       // The service worker has no URL.createObjectURL; an offscreen document makes the object URLs
       // the downloads API saves files from. Chrome leaves the tabs open at an update without the
