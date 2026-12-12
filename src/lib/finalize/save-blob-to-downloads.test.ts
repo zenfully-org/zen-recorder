@@ -105,12 +105,112 @@ describe('saveBlobToDownloads', () => {
     expect(deps.search).toHaveBeenCalledTimes(1);
   });
 
+  // Given up on, it would still land on disk later, beside the file saved after it.
+  it('cancels a download it gives up on, even when the cancel comes too late', async () => {
+    const { deps } = setup([[inProgress]]);
+    deps.cancel.mockRejectedValueOnce(new Error('Download 7 cannot be canceled'));
+    const outcome = expect(saveBlobToDownloads(blob, 'x.md', deps)).rejects.toThrow(
+      'download timed out',
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await outcome;
+    expect(deps.cancel).toHaveBeenCalledWith(7);
+  });
+
+  it('rejects and revokes when search fails', async () => {
+    const { deps } = setup([[inProgress]]);
+    deps.search.mockRejectedValueOnce(new Error('search failed'));
+    await expect(saveBlobToDownloads(blob, 'x.webm', deps)).rejects.toThrow('search failed');
+    expect(deps.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+  });
+
+  it('polls every 250 ms for 10 minutes by default', async () => {
+    const { deps } = setup([[inProgress]]);
+    const { pollMs: _poll, timeoutMs: _timeout, ...defaults } = deps;
+    const promise = saveBlobToDownloads(blob, 'x.webm', defaults);
+    const outcome = expect(promise).rejects.toThrow('download timed out');
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await outcome;
+    expect(deps.search).toHaveBeenCalledTimes(10 * 60 * 4 + 1);
+  });
+});
+
+describe('saveBlobToDownloads when the download fails', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // Firefox creates the folders a path names before it creates the download, and hides why that
+  // failed (a file where a folder goes, a folder it may not write into) behind its generic words.
+  it('says the download folder may be at fault when the browser could not start the download', async () => {
+    const { deps } = setup([[complete]]);
+    deps.download.mockRejectedValueOnce(new Error('An unexpected error occurred'));
+    await expect(saveBlobToDownloads(blob, 'zen-recorder/a.webm', deps)).rejects.toThrow(
+      'download failed: the browser could not create the file in the download folder (it said: An unexpected error occurred); check that the folder exists and can be written to, then Retry save',
+    );
+    expect(deps.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+  });
+
+  // The finalize saves once more under another name when the browser refuses one: its words stay.
+  it("passes on every other refusal of the download in the browser's own words", async () => {
+    const { deps } = setup([[complete]]);
+    deps.download.mockRejectedValueOnce(new Error('filename must not contain illegal characters'));
+    await expect(saveBlobToDownloads(blob, 'zen-recorder/a.webm', deps)).rejects.toThrow(
+      /^filename must not contain illegal characters$/,
+    );
+  });
+
   it.each([
     {
-      name: 'already interrupted, with a reason',
+      name: 'already interrupted, with a reason that names no cause the person can fix',
+      answers: [[{ id: 7, state: 'interrupted', filename: '', error: 'NETWORK_FAILED' }]],
+      settlesAtMs: 0,
+      message: 'download interrupted: NETWORK_FAILED',
+    },
+    // The download folder or its disk: the person can mend those, and Retry save then saves.
+    // Firefox reports every failure of the file as FILE_FAILED; Chrome also the more precise ones.
+    {
+      name: 'interrupted because the file could not be written',
       answers: [[{ id: 7, state: 'interrupted', filename: '', error: 'FILE_FAILED' }]],
       settlesAtMs: 0,
-      message: 'download interrupted: FILE_FAILED',
+      message:
+        'download failed: the browser could not write the file into the download folder (FILE_FAILED); check that the folder exists and can be written to, then Retry save',
+    },
+    {
+      name: 'interrupted because the browser may not write there',
+      answers: [
+        [inProgress],
+        [{ id: 7, state: 'interrupted', filename: '', error: 'FILE_ACCESS_DENIED' }],
+      ],
+      settlesAtMs: 250,
+      message:
+        'download failed: the browser may not write into the download folder (FILE_ACCESS_DENIED); check that the folder exists and can be written to, then Retry save',
+    },
+    {
+      name: 'interrupted on a full disk',
+      answers: [
+        [inProgress],
+        [{ id: 7, state: 'interrupted', filename: '', error: 'FILE_NO_SPACE' }],
+      ],
+      settlesAtMs: 250,
+      message:
+        'download failed: the disk is full (FILE_NO_SPACE); free some space, then Retry save',
+    },
+    {
+      name: 'interrupted on a name too long for the disk',
+      answers: [[{ id: 7, state: 'interrupted', filename: '', error: 'FILE_NAME_TOO_LONG' }]],
+      settlesAtMs: 0,
+      message:
+        'download failed: the file name is too long for the disk (FILE_NAME_TOO_LONG); shorten the subfolder or the file name in Options, then Retry save',
+    },
+    {
+      name: 'interrupted on a file too large for the disk',
+      answers: [
+        [inProgress],
+        [{ id: 7, state: 'interrupted', filename: '', error: 'FILE_TOO_LARGE' }],
+      ],
+      settlesAtMs: 250,
+      message:
+        'download failed: the file is too large for the disk the download folder is on (FILE_TOO_LARGE); choose a download folder on another disk, then Retry save',
     },
     {
       name: 'interrupted later, without a reason',
@@ -165,35 +265,6 @@ describe('saveBlobToDownloads', () => {
     await vi.advanceTimersByTimeAsync(1);
     await outcome;
     expect(deps.revokeObjectURL).toHaveBeenCalledWith('blob:x');
-  });
-
-  // Given up on, it would still land on disk later, beside the file saved after it.
-  it('cancels a download it gives up on, even when the cancel comes too late', async () => {
-    const { deps } = setup([[inProgress]]);
-    deps.cancel.mockRejectedValueOnce(new Error('Download 7 cannot be canceled'));
-    const outcome = expect(saveBlobToDownloads(blob, 'x.md', deps)).rejects.toThrow(
-      'download timed out',
-    );
-    await vi.advanceTimersByTimeAsync(1000);
-    await outcome;
-    expect(deps.cancel).toHaveBeenCalledWith(7);
-  });
-
-  it('rejects and revokes when search fails', async () => {
-    const { deps } = setup([[inProgress]]);
-    deps.search.mockRejectedValueOnce(new Error('search failed'));
-    await expect(saveBlobToDownloads(blob, 'x.webm', deps)).rejects.toThrow('search failed');
-    expect(deps.revokeObjectURL).toHaveBeenCalledWith('blob:x');
-  });
-
-  it('polls every 250 ms for 10 minutes by default', async () => {
-    const { deps } = setup([[inProgress]]);
-    const { pollMs: _poll, timeoutMs: _timeout, ...defaults } = deps;
-    const promise = saveBlobToDownloads(blob, 'x.webm', defaults);
-    const outcome = expect(promise).rejects.toThrow('download timed out');
-    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
-    await outcome;
-    expect(deps.search).toHaveBeenCalledTimes(10 * 60 * 4 + 1);
   });
 });
 

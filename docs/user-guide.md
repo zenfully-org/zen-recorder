@@ -319,6 +319,14 @@ a call), the meeting page keeps every part of it:
   status card, once, so you can free some space before the video stops. It says so again only if
   saving worked in between.
 
+### A download folder the browser cannot write into
+
+A download folder that was deleted is made again at the next save. When the browser cannot write
+there at all (a file has the subfolder's name, or the browser may not write into the folder), the
+save fails, and the meeting tab's error message, the popup's row and Diagnostics say that the
+download folder is the cause. Fix the folder, then press **Retry save** in the popup: the
+recording is kept until it is saved. Chrome may ask where to save the file instead.
+
 ### A recording without sound
 
 A recording's sound, the call's and your microphone's, goes through Firefox's own audio, which
