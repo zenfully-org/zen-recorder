@@ -94,6 +94,7 @@ export function createPopupProbes(
     'popup:recording-row': () => askRecordingRow(null),
     'popup:retry-save': () => askRecordingRow('Retry save'),
     // The text of the popup's cards: a meeting tab's card says what the recorder is doing there.
+    // With them, every mark of theirs that says what it means on hover, and whether it is an icon.
     'popup:cards': () => askInNewTab('popup', { pageProbe: 'cards' }),
     // Presses Grant access in the popup's banner, and returns what the banner says within 3 s
     // and what the page left unhandled.

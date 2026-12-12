@@ -8,6 +8,7 @@ import {
   Settings2,
   Square,
   Trash2,
+  Video,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { browser } from '#imports';
@@ -185,8 +186,8 @@ function TabCard({
             {snapshot.micLabel ? `mic: ${snapshot.micLabel}` : 'mic: not detected yet'}
           </span>
           {active && snapshot.videoTiles !== undefined && (
-            <span className="shrink-0" title="video tiles being recorded">
-              🎥 {snapshot.videoTiles}
+            <span className="flex shrink-0 items-center gap-1" title="video tiles being recorded">
+              <Video className="size-3.5" aria-hidden="true" /> {snapshot.videoTiles}
             </span>
           )}
         </div>
@@ -258,7 +259,11 @@ function RecordingRow({
         </span>
         <span>{formatBytes(meta.byteSize)}</span>
         <span>{providerLabel(meta.provider)}</span>
-        {meta.hasVideo && <span title="includes video">🎥</span>}
+        {meta.hasVideo && (
+          <span className="flex items-center" title="includes video">
+            <Video className="size-3.5" aria-label="includes video" />
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate">{row.status}</span>
       </div>
       <div className="flex gap-1.5">
