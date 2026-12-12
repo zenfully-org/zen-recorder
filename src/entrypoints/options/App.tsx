@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { getPlatform } from '@/lib/platform/get-platform';
 import { getProjectTexts } from '@/lib/project/get-project-texts';
 import { getDefaultSettings } from '@/lib/settings/get-default-settings';
 import { loadSettings } from '@/lib/settings/load-settings';
@@ -23,6 +24,9 @@ const BITRATES = [32_000, 48_000, 64_000, 96_000, 128_000];
 const VIDEO_HEIGHTS = [360, 540, 720, 1080] as const;
 const VIDEO_FPS = [5, 10, 15, 24, 30];
 const VIDEO_BITRATES = [800_000, 1_500_000, 2_500_000, 4_000_000, 6_000_000];
+
+/** Firefox's setting that hides WebCodecs from pages, which the Video card names; none in Chrome. */
+const { webCodecsHiddenBy } = getPlatform(import.meta.env.BROWSER);
 
 const mbPerHour = (bitsPerSecond: number) => Math.round((bitsPerSecond / 8 / 1048576) * 3600);
 
@@ -177,7 +181,9 @@ export function App() {
           <CardTitle>Video</CardTitle>
           <CardDescription>
             Records the meeting's video tiles and shared screens, laid out as on screen, alongside
-            the audio. Needs WebCodecs (unavailable with resistFingerprinting: audio-only then).
+            the audio.
+            {webCodecsHiddenBy &&
+              ` Needs WebCodecs (unavailable with ${webCodecsHiddenBy}: audio-only then).`}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">

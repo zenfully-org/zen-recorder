@@ -95,6 +95,15 @@ async function readFooter(view: Window): Promise<unknown> {
   return { footer: footer ? Array.from(footer.children, (line) => line.textContent ?? '') : null };
 }
 
+/** The text of the Options page, once it shows its title. */
+async function readText(view: Window): Promise<unknown> {
+  const main = await poll(
+    () => (view.document.querySelector('main h1') ? view.document.querySelector('main') : null),
+    40,
+  );
+  return { text: main?.textContent ?? null };
+}
+
 /**
  * Once the popup shows a card for every meeting tab, stops its refresh timers, so its cards stay
  * as they were: a click on one then comes before the next refresh would. From then on, `seen`
@@ -156,6 +165,7 @@ export function servePageProbes(view: Window): void {
     z.object({ pageProbe: z.literal('press-card'), index: z.number().int().nonnegative() }),
     z.object({ pageProbe: z.literal('press-diagnostics') }),
     z.object({ pageProbe: z.literal('footer') }),
+    z.object({ pageProbe: z.literal('text') }),
   ]);
   const messageSchema = z.object({ page: z.string(), probe: requestSchema });
   const seen: { rejections: string[] } = { rejections: [] };
@@ -170,6 +180,8 @@ export function servePageProbes(view: Window): void {
         return pressGrantAccess(view);
       case 'footer':
         return readFooter(view);
+      case 'text':
+        return readText(view);
       case 'freeze':
         return freezePopup(view, request.count, seen);
       case 'press-card':
