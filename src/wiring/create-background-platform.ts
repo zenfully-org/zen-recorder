@@ -3,10 +3,12 @@
  * from, whether long work keeps the background alive, how a tab's Port messages are read, and who
  * puts the content scripts into the tabs open at an install or an update. Firefox does all four
  * itself; Chrome's service worker gets an offscreen document, a keep-alive, the decoder of the
- * bytes its JSON-only Port carries, and puts the content scripts in after an update. On both, the
- * background puts them into the open tabs of a site the person grants again.
+ * bytes its JSON-only Port carries, and puts the content scripts in after an update and once the
+ * extension is turned on again. On both, the background puts them into the open tabs of a site the
+ * person grants again.
  */
 import { browser, MatchPattern, type ScriptPublicPath } from '#imports';
+import { claimExtensionStart } from '@/lib/background/claim-extension-start';
 import { createKeepAlive, type KeepAlive } from '@/lib/background/create-keep-alive';
 import {
   createOffscreenObjectUrls,
@@ -26,9 +28,9 @@ export interface BackgroundPlatform {
   /** Whether the finalize builds a file from its chunks' bytes (`FinalizeDeps.copyChunks`). */
   copyChunks: boolean;
   /**
-   * Listens for an install or an update and for a site granted again, and puts the content
-   * scripts into the open tabs the browser leaves without them; `connected` names the tabs whose
-   * bridge is connected, which keep theirs.
+   * Listens for an install, an update, the extension turned on again and a site granted again, and
+   * puts the content scripts into the open tabs the browser leaves without them; `connected` names
+   * the tabs whose bridge is connected, which keep theirs.
    */
   watchOpenTabs: (connected: () => readonly number[], warn: Warn) => void;
 }
@@ -100,6 +102,36 @@ async function afterInstall(reason: string, warn: Warn): Promise<void> {
 }
 
 /**
+ * How long the extension's own start waits for the browser to say why it started (an install or
+ * an update, `onInstalled`; the browser's own start, `onStartup`): both come as soon as the worker
+ * has registered its listeners.
+ */
+const START_REASON_WAIT_MS = 2_000;
+
+/**
+ * Once the person turns the extension on again (Chrome's extensions page): Chrome says nothing of
+ * it to the extension, no `onInstalled`, and puts no content script into the tabs already open,
+ * while the scripts the extension had there stopped with it. A meeting tab's recorder kept
+ * recording with no bridge to take what it recorded, and its card was gone, until a later start
+ * saved the part the background had as recovered. So at the extension's own start
+ * (`claimExtensionStart`) that is neither an install or an update nor the browser's start, whose
+ * tabs load the scripts themselves, the background puts them into the open tabs whose bridge is not
+ * connected; the recorder pairs with the new bridge and hands over what it held.
+ */
+async function afterTurnOn(
+  saidWhy: () => boolean,
+  connected: () => readonly number[],
+  warn: Warn,
+): Promise<void> {
+  if (!(await claimExtensionStart(browser.storage.session))) return;
+  await new Promise((resolve) => setTimeout(resolve, START_REASON_WAIT_MS));
+  if (saidWhy()) return;
+  await putContentScriptsIn('once the extension was turned on again', warn, {
+    connected: connected(),
+  });
+}
+
+/**
  * Once the person grants sites they withheld (Chrome's site access, Firefox's add-on permissions,
  * or the popup's Grant access): neither browser puts the content scripts into the tabs already open
  * on them, so the background does, and a recorder that came after the page says the tab needs a
@@ -163,9 +195,17 @@ export function createBackgroundPlatform(platform: Platform): BackgroundPlatform
     copyChunks: platform.storedChunks === 'bytes',
     watchOpenTabs: (connected, warn) => {
       if (platform.contentScriptsAfterUpdate === 'background') {
+        let saidWhy = false;
         browser.runtime.onInstalled.addListener(({ reason }) => {
+          saidWhy = true;
           afterInstall(reason, warn).catch((error: unknown) => warn('after the install:', error));
         });
+        browser.runtime.onStartup.addListener(() => {
+          saidWhy = true;
+        });
+        afterTurnOn(() => saidWhy, connected, warn).catch((error: unknown) =>
+          warn('after the extension was turned on:', error),
+        );
       }
       browser.permissions.onAdded.addListener(({ origins }) => {
         afterGrant(origins ?? [], connected(), warn).catch((error: unknown) =>
