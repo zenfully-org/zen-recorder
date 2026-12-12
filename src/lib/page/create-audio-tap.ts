@@ -21,7 +21,8 @@
  *
  * Every buffer carries the graph frame of its first sample, on the context's clock, so the
  * encoder places it where it was captured, not where the page got it. The worklet reads
- * `currentFrame`, which Gecko advances with every render quantum; the ScriptProcessor's first
+ * `currentFrame`, which Gecko advances with every render quantum and Chrome can leave behind for
+ * a quantum or more, so it takes a buffer's latest reading; the ScriptProcessor's first
  * `playbackTime` places its first buffer (`ProcessorTime`), and its buffers follow each other. The
  * same frames place a `capture()` call: the worklet marks it in its own stream, and a
  * ScriptProcessor's buffer is cut where the caller's clock puts the call on the graph's clock, so a

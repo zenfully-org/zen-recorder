@@ -16,7 +16,10 @@ const WORKLET_BUFFER_FRAMES = 2048;
 const WORKLET_WINDOW = 4;
 
 // The AudioWorklet API requires a processor class; it lives in this string, not in our bundle.
-// It posts `{ frame, samples }`: `frame` is `currentFrame` at the first sample. A quantum without
+// It posts `{ frame, samples }`: `frame` is the graph frame of the first sample. Chrome's
+// `currentFrame` can lag behind the graph (its render thread sets it only when it gets the graph's
+// lock, which the main thread holds while it connects nodes), never run ahead of it: a buffer starts
+// where its latest reading puts it, and never before the end of the one before. A quantum without
 // input channels is silence, so the tap's frames keep up with the graph's. The page answers each
 // such message with `{ more: true }`; while `WORKLET_WINDOW` messages are unanswered, full buffers
 // wait in `runs` (buffers that follow each other in the graph, joined), and the next answer lets
@@ -30,6 +33,7 @@ registerProcessor('${PROCESSOR_NAME}', (function () {
       this.buffer = new Float32Array(${WORKLET_BUFFER_FRAMES});
       this.filled = 0;
       this.start = 0;
+      this.next = 0;
       this.runs = [];
       this.unanswered = 0;
       this.port.onmessage = (event) => {
@@ -53,6 +57,7 @@ registerProcessor('${PROCESSOR_NAME}', (function () {
       } else {
         this.runs.push({ frame: this.start, length: samples.length, parts: [samples] });
       }
+      this.next = this.start + this.filled;
       this.filled = 0;
     }
     send(all) {
@@ -71,7 +76,8 @@ registerProcessor('${PROCESSOR_NAME}', (function () {
     }
     process(inputs, outputs) {
       const frames = outputs[0][0].length;
-      if (this.filled === 0) this.start = currentFrame;
+      const at = currentFrame - this.filled;
+      this.start = this.filled === 0 ? Math.max(at, this.next) : Math.max(this.start, at);
       const channel = inputs[0] && inputs[0][0];
       if (channel) this.buffer.set(channel, this.filled);
       else this.buffer.fill(0, this.filled, this.filled + frames);

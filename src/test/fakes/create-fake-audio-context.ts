@@ -74,6 +74,13 @@ export interface FakeAudioWorkletNode extends AudioWorkletNode, Connections {
 export interface FakeAudioContext extends AudioContext {
   /** The graph renders `seconds` that no tap captures (it runs before the tap attaches). */
   advanceGraph(seconds: number): void;
+  /**
+   * Chromium's worklet scope: its render thread sets `currentFrame` only when it takes the graph's
+   * lock (`UpdateWorkletGlobalScopeOnRenderingThread`, a try-lock), so while the main thread holds
+   * the lock the scope keeps an older frame. The next quantum a worklet renders sees
+   * `currentFrame` `frames` behind the graph; the scope catches up after it.
+   */
+  lagWorkletFrame(frames: number): void;
   sources: FakeAudioNode[];
   processors: FakeScriptProcessor[];
   gains: FakeGainNode[];
@@ -132,6 +139,8 @@ interface Graph {
   state: AudioContextState;
   /** Frames the graph has rendered: the context's clock. */
   rendered: number;
+  /** How far behind `rendered` the worklet scope's `currentFrame` is for the next quantum. */
+  workletFrameLag: number;
   /** Where the context's own events go. */
   readonly events: EventTarget;
   readonly registered: Map<string, unknown>;
@@ -330,7 +339,7 @@ function createWorklet(
   // What a processor module sees as globals besides the two it is handed.
   const scope = {
     get currentFrame() {
-      return graph.rendered;
+      return graph.rendered - graph.workletFrameLag;
     },
   };
   function FakeAudioWorkletProcessor(this: { port: ProcessorPort | null }) {
@@ -433,6 +442,7 @@ class FakeAudioWorkletNodeClass extends EventTarget implements FakeAudioWorkletN
         const quantum = input.slice(at, at + RENDER_QUANTUM);
         processor.process([[quantum]], [[new Float32Array(RENDER_QUANTUM)]]);
         graph.rendered += RENDER_QUANTUM;
+        graph.workletFrameLag = 0;
       }
       carried = input.slice(whole);
     };
@@ -497,6 +507,7 @@ class FakeAudioContextClass extends EventTarget implements FakeAudioContext {
       sampleRate: this.sampleRate,
       state: options.initialState ?? 'running',
       rendered: 0,
+      workletFrameLag: 0,
       events: new EventTarget(),
       registered: new Map(),
       constructingPort: null,
@@ -542,6 +553,10 @@ class FakeAudioContextClass extends EventTarget implements FakeAudioContext {
 
   advanceGraph(seconds: number): void {
     this.#graph.rendered += Math.round(seconds * this.sampleRate);
+  }
+
+  lagWorkletFrame(frames: number): void {
+    this.#graph.workletFrameLag = frames;
   }
 
   suspendByPolicy(): void {
