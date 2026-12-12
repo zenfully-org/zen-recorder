@@ -146,6 +146,19 @@ const clockLine = (wall: number, media: number, audio: WrittenAudio): string => 
   return `audio clock: deficit_wall ${(wall - written).toFixed(3)} s, deficit_graph ${(media - written).toFixed(3)} s, gaps filled ${audio.filled.toFixed(2)} s`;
 };
 
+/**
+ * The recording's timeline, on the audio graph's clock as `tap` reads it. The clock's Diagnostics
+ * lines (a stop and the readings that measured it) go to the encoder's log.
+ */
+const timelineOf = (tap: AudioTap, deps: Pick<WebCodecsEncoderDeps, 'now' | 'onLog'>): MediaClock =>
+  createMediaClock({
+    graph: createGraphClock({
+      now: () => deps.now() / 1000,
+      graphTime: () => tap.graphTime(),
+      onLog: deps.onLog,
+    }),
+  });
+
 /** What drawing a frame took, as the frame statistics count it. */
 const drawTimings = (drawn: DrawResult) => ({
   find: drawn.findMs,
@@ -330,9 +343,7 @@ export function createWebCodecsEncoder(deps: WebCodecsEncoderDeps): Encoder {
       nextClockLog = startedWall + CLOCK_LOG_MS;
       state = 'recording';
       const tap = deps.createAudioTap(stream, onSamples);
-      const timeline = createMediaClock({
-        graph: createGraphClock({ now: () => deps.now() / 1000, graphTime: () => tap.graphTime() }),
-      });
+      const timeline = timelineOf(tap, deps);
       const next: Session = {
         output,
         video,

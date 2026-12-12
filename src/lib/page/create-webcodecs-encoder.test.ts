@@ -213,6 +213,10 @@ async function parse(chunks: EncodedChunk[]) {
   }
 }
 
+/** The lines logged about a stop of the audio graph, in order: the readings, then the silence. */
+const stopLines = (logs: string[]): string[] =>
+  logs.flatMap((line) => /^audio graph stood still|filled with silence/.exec(line) ?? []);
+
 describe('createWebCodecsEncoder', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -470,7 +474,7 @@ describe('createWebCodecsEncoder', () => {
         expect(runs[1]?.[1]).toBeGreaterThan(2.9);
         expect(runs[1]?.[1]).toBeLessThan(3.1);
         expect(runs[2]?.[1]).toBeCloseTo(2, 1);
-        expect(logs.filter((line) => line.includes('filled with silence'))).toHaveLength(1);
+        expect(stopLines(logs)).toEqual(['audio graph stood still', 'filled with silence']);
         expect((await parse(chunks)).audioDuration).toBeCloseTo(7, 0);
         // The silence went to the muxer a second at a time.
         expect(audio.largest()).toBe(48_000);
