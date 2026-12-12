@@ -222,6 +222,12 @@ rest of the recording and the meeting notes are placed by. The cut asks the cloc
 buffer arrives: a clock that carried a reading on through a moment the graph stood still learns
 so only from later readings.
 
+Where the graph stood still while the wall clock ran (a suspended device, a stalled audio server),
+the file gets silence, so the sound after it stays in step with the video. A stop becomes silence
+only once it has held a quarter second after it was measured: right after a busy spell, Firefox
+can hand the page `currentTime` readings that are seconds old, in small steps and then current,
+and a stop measured from them is taken back when the graph turns out to have run all along.
+
 ## Meeting services
 
 Each service (Google Meet, Zoom, Microsoft Teams) is a "provider" behind one contract,
