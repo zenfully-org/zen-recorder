@@ -17,7 +17,8 @@ type PageProbe =
   | { pageProbe: 'freeze'; count: number }
   | { pageProbe: 'press-card'; index: number }
   | { pageProbe: 'press-diagnostics' }
-  | { pageProbe: 'footer' };
+  | { pageProbe: 'footer' }
+  | { pageProbe: 'text' };
 
 type ExtensionPage = 'popup' | 'options';
 
@@ -99,6 +100,8 @@ export function createPopupProbes(
     'popup:press-grant-access': () => askInNewTab('popup', { pageProbe: 'grant-access' }),
     // The lines of the Options page's footer.
     'options:footer': () => askInNewTab('options', { pageProbe: 'footer' }),
+    // The Options page's text, once it shows its title.
+    'options:text': () => askInNewTab('options', { pageProbe: 'text' }),
     // Opens the popup once it shows a card for every meeting tab, and stops its refresh timers,
     // so its cards stay as they were: a click on one then comes before the next refresh would.
     'popup:open-frozen': async () => {

@@ -24,6 +24,8 @@ describe('getPlatform', () => {
       processorTime: 'input-end',
       // IndexedDB's Blobs are files on disk: the file is built from them at no cost in memory.
       storedChunks: 'blobs',
+      // Its fingerprinting protection hides WebCodecs from pages: the Options page says so.
+      webCodecsHiddenBy: 'resistFingerprinting',
     });
   });
 
@@ -41,6 +43,8 @@ describe('getPlatform', () => {
       processorTime: 'buffer-after-dispatch',
       // A Blob built over a stored one whose registration Chrome dropped kills the extension.
       storedChunks: 'bytes',
+      // No setting of Chrome's hides WebCodecs from a secure page.
+      webCodecsHiddenBy: null,
     });
   });
 

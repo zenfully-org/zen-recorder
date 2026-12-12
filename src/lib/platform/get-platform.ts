@@ -64,6 +64,13 @@ export interface Platform {
    * its last chunk made happen: every later page got no content script until Chrome restarted.
    */
   storedChunks: 'blobs' | 'bytes';
+  /**
+   * The setting under which the browser hides WebCodecs from web pages, so a recording has no
+   * video, which the Options page names: Firefox's fingerprinting protection
+   * (`privacy.resistFingerprinting`, in LibreWolf and the Tor Browser by default). Null where no
+   * setting does: Chrome gives every secure page WebCodecs.
+   */
+  webCodecsHiddenBy: 'resistFingerprinting' | null;
 }
 
 /**
@@ -91,6 +98,7 @@ const PLATFORMS: Record<string, Platform> = {
     contentScriptsAfterUpdate: 'browser',
     processorTime: 'input-end',
     storedChunks: 'blobs',
+    webCodecsHiddenBy: 'resistFingerprinting',
   },
   chrome: {
     portMessages: 'json',
@@ -103,6 +111,7 @@ const PLATFORMS: Record<string, Platform> = {
     contentScriptsAfterUpdate: 'background',
     processorTime: 'buffer-after-dispatch',
     storedChunks: 'bytes',
+    webCodecsHiddenBy: null,
   },
 };
 

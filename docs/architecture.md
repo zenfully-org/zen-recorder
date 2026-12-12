@@ -75,6 +75,7 @@ gets each difference as an option or a dependency and never reads the browser's 
 | Content scripts in tabs open at an install or an update | Firefox injects them | Chrome does not: the background injects them (`injectContentScripts`, `scripting.executeScript`), each service's page hook before its bridge |
 | Content scripts in tabs open when a site is granted again | neither browser injects them: on `permissions.onAdded` the background does, into the granted sites' tabs whose bridge is not connected | the same |
 | `runtime.getManifest()` | a field the manifest leaves out is `null`, a script is its full `moz-extension:` address | the manifest as written; `parseContentScripts` reads both |
+| A setting that hides WebCodecs, and so the video | `privacy.resistFingerprinting`, which the Options page names beside the video settings | none: the Options page names no setting (`webCodecsHiddenBy`) |
 
 The manifest differs too (`scripts/build/get-browser-manifest.ts`): Firefox's names the add-on's
 id and update settings, Chrome's carries the public key that fixes the extension's id for every
