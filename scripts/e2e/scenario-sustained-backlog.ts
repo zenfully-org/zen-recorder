@@ -1,7 +1,7 @@
 /**
  * E2e scenario 16, run against every provider's fixture page: the page stays busy for seconds, so
- * the audio reaches it late the whole time → no silence is inserted, and the file's audio is as
- * long as the recording.
+ * the audio reaches it late the whole time → no silence is inserted after the audio started, not
+ * even a gap too short for the page to log, and the file's audio is as long as the recording.
  */
 import path from 'node:path';
 import type { Page } from 'puppeteer';
@@ -33,6 +33,22 @@ const BACKLOG_MS = 8_000;
 
 /** Each of the page's long tasks in scenario 16. */
 const LONG_TASK_MS = 100;
+
+/**
+ * Seconds of silence the recorder filled after its first audio buffer: the `audio clock` line's
+ * total less the `audio starts` lead, each rounded to 10 ms. A gap under the 50 ms the page logs
+ * one by one shows only here.
+ */
+function silenceAfterStart(lines: string[]): number | string {
+  const filled = lines.flatMap((line) => /gaps filled ([\d.]+) s/.exec(line)?.[1] ?? []);
+  const lead = lines.flatMap((line) => /audio starts ([\d.]+) s/.exec(line)?.[1] ?? []);
+  const [total] = filled;
+  const [start] = lead;
+  if (filled.length !== 1 || lead.length !== 1 || total === undefined || start === undefined) {
+    return `one "audio starts" and one "audio clock" line, not ${lead.length} and ${filled.length}`;
+  }
+  return Number(total) - Number(start);
+}
 
 /**
  * Keeps the page busy for `BACKLOG_MS` with back-to-back long tasks. They are scheduled through a
@@ -106,6 +122,11 @@ export async function scenarioSustainedBacklog({
   const problems: string[] = [];
   const repairs = audioLines.filter((line) => line.includes('filled with'));
   if (repairs.length > 0) problems.push(`silence inserted for late audio: ${repairs.join('; ')}`);
+  const afterStart = silenceAfterStart(audioLines);
+  if (typeof afterStart === 'string') problems.push(`the page's audio lines: ${afterStart}`);
+  else if (afterStart > 0.015) {
+    problems.push(`${afterStart.toFixed(2)} s of silence filled after the audio started`);
+  }
   if (ends.audioS === null || Math.abs(ends.audioS - expectedS) > 0.5) {
     problems.push(`the audio is ${ends.audioS} s long for a ${expectedS.toFixed(2)} s recording`);
   }

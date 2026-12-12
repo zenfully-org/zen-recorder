@@ -622,3 +622,29 @@ describe("createAudioTap's capture through a ScriptProcessor: cut where the call
     ]);
   });
 });
+
+describe("createAudioTap, while Chrome's worklet reads a frame behind the graph", () => {
+  it("stamps a worklet buffer by its latest frame reading: Chrome's currentFrame can lag behind the graph", async () => {
+    const { context, received, tap, node } = setup({ worklet: true });
+    await tap.ready;
+    context.advanceGraph(0.5);
+    // The main thread held the graph's lock while the tap attached: the first quantum the
+    // processor renders reads a frame 1024 behind, the next ones the graph's own.
+    context.lagWorkletFrame(1024);
+    node()?.render(new Float32Array(4096));
+    expect(received.map((s) => [s.frame, s.data.length])).toEqual([
+      [24_000, 2048],
+      [26_048, 2048],
+    ]);
+  });
+
+  it('keeps worklet buffers back to back while the frame it reads lags', async () => {
+    const { context, received, tap, node } = setup({ worklet: true });
+    await tap.ready;
+    node()?.render(new Float32Array(2048));
+    // A reading that lags at the start of a buffer never places it over the one before.
+    context.lagWorkletFrame(512);
+    node()?.render(new Float32Array(2048));
+    expect(received.map((s) => s.frame)).toEqual([0, 2048]);
+  });
+});
