@@ -320,7 +320,7 @@ A full run takes about 25 minutes per service. These variables narrow or change 
 | `E2E_KEEP_OPEN=1` | leave the browser open at the end |
 | `E2E_BROWSER=chrome` | run in Chrome for Testing (`pnpm setup:chrome`) instead of Firefox, with the Chrome build (`.output/chrome-mv3`) |
 | `E2E_FIREFOX=<path>` | use this Firefox instead of the one in `.tools/` |
-| `E2E_CHROME=<path>` | use this Chrome instead of the one `pnpm setup:chrome` downloaded |
+| `E2E_CHROME=<path>` | use this Chrome instead of the one `pnpm setup:chrome` downloaded: 147 or later, the oldest the extension supports |
 | `E2E_UPGRADE_FROM=<commit or tag>` | the build scenario 88 updates from, instead of the previous release |
 | `ZEN_RECORDER_BROWSER_LOCK=<file>` | the lock that lets one run at a time start Firefox (see [One browser run at a time](#one-browser-run-at-a-time)) |
 
