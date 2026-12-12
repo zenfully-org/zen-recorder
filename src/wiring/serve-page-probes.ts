@@ -57,16 +57,31 @@ async function pressRecordingButton(view: Window, label: string | null): Promise
   const failure = button
     ? await poll(() => textOf(row.querySelector('[role="alert"]')) || null, 12)
     : null;
-  return { text, buttons: buttons.map(textOf), failure: failure ?? '' };
+  return { text, buttons: buttons.map(textOf), failure: failure ?? '', marks: marksOf(row) };
 }
 
-/** Each card's text once the popup shows one. */
+/**
+ * The marks inside `root` that say what they mean on hover (`title`): their text, and whether they
+ * draw an icon of the extension's own (an `svg`) rather than characters of a font.
+ */
+function marksOf(root: Element): { title: string; text: string; icon: boolean }[] {
+  return Array.from(root.querySelectorAll('span[title]'), (mark) => ({
+    title: mark.getAttribute('title') ?? '',
+    text: mark.textContent ?? '',
+    icon: mark.querySelector('svg') !== null,
+  }));
+}
+
+/** Each card's text once the popup shows one, and the marks of all of them. */
 async function readCards(view: Window): Promise<unknown> {
   const cards = await poll(() => {
     const found = Array.from(view.document.querySelectorAll('[data-slot="card"]'));
-    return found.length > 0 ? found.map((card) => card.textContent ?? '') : null;
+    return found.length > 0 ? found : null;
   }, 40);
-  return { cards: cards ?? [] };
+  return {
+    cards: (cards ?? []).map((card) => card.textContent ?? ''),
+    marks: (cards ?? []).flatMap(marksOf),
+  };
 }
 
 /** Presses Grant access in the banner, and returns what the banner says within 3 s. */
