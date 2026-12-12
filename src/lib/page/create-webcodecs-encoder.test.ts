@@ -1,221 +1,20 @@
-import { ALL_FORMATS, AudioSampleSource, BlobSource, Input } from 'mediabunny';
+import { AudioSampleSource } from 'mediabunny';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatform } from '@/lib/platform/get-platform';
 import { chunkBlob } from '@/lib/protocol/chunk-blob';
-import { createFrameClock } from '@/lib/video/create-frame-clock';
-import { createFrameStats } from '@/lib/video/create-frame-stats';
-import { createTileCompositor, type TileCompositor } from '@/lib/video/create-tile-compositor';
-import type { VideoPlan } from '@/lib/video/pick-video-plan';
-import {
-  createFakeAudioContext,
-  type FakeAudioContext,
-} from '@/test/fakes/create-fake-audio-context';
-import { createFakeCanvas } from '@/test/fakes/create-fake-canvas';
-import { createFakeOffscreenCanvas } from '@/test/fakes/create-fake-offscreen-canvas';
-import { registerFakeMediabunnyEncoders } from '@/test/fakes/register-fake-mediabunny-encoders';
 import { readVideoTimestamps } from '@/test/read-video-timestamps';
 import { recordAudioTimeline } from '@/test/record-audio-timeline';
-import { createAudioTap } from './create-audio-tap';
-import { createByteBatcher } from './create-byte-batcher';
+import {
+  fakes,
+  handOver,
+  parse,
+  plan,
+  recordThenGetBusy,
+  render,
+  setup,
+  stopLines,
+} from '@/test/webcodecs-encoder-harness';
 import type { EncodedChunk } from './create-media-recorder-encoder';
-import { createWebCodecsEncoder } from './create-webcodecs-encoder';
-
-const plan: VideoPlan = {
-  codec: 'vp9',
-  width: 320,
-  height: 180,
-  fps: 10,
-  bitsPerSecond: 500_000,
-  labels: false,
-};
-const fakes = registerFakeMediabunnyEncoders();
-
-function setup(
-  options: {
-    plan?: VideoPlan;
-    drawEvery?: boolean;
-    writeFails?: boolean;
-    withLog?: boolean;
-    /** What the compositor reports: time spent waiting for snapshots, and frozen by them. */
-    reported?: { snapshotWaitMs?: number; frozenMs?: number };
-    maxPendingAudioSeconds?: number;
-    /** Capture through the AudioWorklet (its real processor) instead of the ScriptProcessor. */
-    worklet?: boolean;
-    /** How long each drawn frame takes to draw, in draw order (ms); 0 past the end. */
-    drawMs?: readonly number[];
-    /** The colour space the browser converts a canvas frame with. */
-    canvasColour?: VideoColorSpaceInit;
-  } = {},
-) {
-  vi.useFakeTimers();
-  vi.setSystemTime(1_000_000);
-  vi.stubGlobal('OffscreenCanvas', createFakeOffscreenCanvas());
-  fakes.reset();
-  const canvas = createFakeCanvas();
-  let frame = 0;
-  const real = createTileCompositor({
-    createCanvas: () => canvas.canvas,
-    size: { width: plan.width, height: plan.height },
-    viewport: () => ({ width: 100, height: 100 }),
-    labels: false,
-    findTiles: () => [],
-    layout: () => [],
-    // A changing signature makes every tick draw; a constant one only draws on heartbeat.
-    signature: () => (options.drawEvery === false ? 'static' : `f${frame++}`),
-    draw: () => undefined,
-    snapshot: async () => null,
-    frameKeys: () => (tile) => tile.frameKey,
-    now: () => Date.now(),
-  });
-  let draws = 0;
-  const compositor: TileCompositor = {
-    ...real,
-    drawFrame: async (draw) => {
-      const drawn = await real.drawFrame(draw);
-      const ms = options.drawMs?.[draws++] ?? 0;
-      if (ms > 0) await new Promise((resolve) => window.setTimeout(resolve, ms));
-      return { ...drawn, ...options.reported };
-    },
-  };
-  const context = createFakeAudioContext({ worklet: options.worklet ?? false });
-  const chunks: EncodedChunk[] = [];
-  const errors: Error[] = [];
-  const logs: string[] = [];
-  const stats = createFrameStats();
-  const encoder = createWebCodecsEncoder({
-    ...(options.canvasColour ? { canvasColour: options.canvasColour } : {}),
-    plan: options.plan ?? plan,
-    compositor,
-    stats,
-    createClock: (onTick) =>
-      createFrameClock({
-        fps: plan.fps,
-        heartbeatMs: 2000,
-        setInterval: (handler, ms) => window.setInterval(handler, ms),
-        clearInterval: (id) => window.clearInterval(id),
-        now: () => Date.now(),
-        onTick,
-        onError: (e) => errors.push(e),
-      }),
-    createAudioTap: (stream, onSamples) =>
-      createAudioTap({
-        context,
-        stream,
-        onSamples,
-        ...(options.worklet
-          ? {
-              AudioWorkletNode: context.AudioWorkletNode,
-              createObjectURL: (blob: Blob) => context.createObjectURL(blob),
-            }
-          : {}),
-        setTimeout: (handler, ms) => window.setTimeout(handler, ms),
-        clearTimeout: (id) => window.clearTimeout(id),
-      }),
-    createBatcher: ({ maxMs, mimeType }, onChunk) =>
-      options.writeFails
-        ? {
-            write: () => {
-              throw new Error('disk full');
-            },
-            flush: () => undefined,
-            close: () => undefined,
-            bufferedBytes: () => 0,
-          }
-        : createByteBatcher({
-            maxBytes: 64 * 1024,
-            maxMs,
-            mimeType,
-            setTimeout: (handler, ms) => window.setTimeout(handler, ms),
-            clearTimeout: (id) => window.clearTimeout(id),
-            now: () => Date.now(),
-            onChunk,
-          }),
-    now: () => Date.now(),
-    onChunk: (c) => chunks.push(c),
-    onError: (e) => errors.push(e),
-    ...(options.withLog === false ? {} : { onLog: (m) => logs.push(m) }),
-    ...(options.maxPendingAudioSeconds === undefined
-      ? {}
-      : { maxPendingAudioSeconds: options.maxPendingAudioSeconds }),
-  });
-  const audio = context.processors;
-  // Feed 100 ms of audio per 100 ms of virtual time while running.
-  const run = async (ms: number) => {
-    for (let t = 0; t < ms; t += 100) {
-      audio[0]?.emitAudio(new Float32Array(4800));
-      await vi.advanceTimersByTimeAsync(100);
-    }
-  };
-  /** Stops, letting the drain give up on a tap that receives nothing more (as Firefox would). */
-  const stop = async () => {
-    const stopped = encoder.stop();
-    await vi.advanceTimersByTimeAsync(1000);
-    await stopped;
-  };
-  return {
-    encoder,
-    chunks,
-    errors,
-    logs,
-    run,
-    stop,
-    compositor,
-    stats,
-    context,
-  };
-}
-
-/** Feeds `seconds` of audio holding `value` through the worklet, 100 ms per 100 ms of time. */
-async function render(context: FakeAudioContext, seconds: number, value: number) {
-  for (let t = 0; t < seconds * 10; t++) {
-    context.workletNodes[0]?.render(new Float32Array(4800).fill(value));
-    await vi.advanceTimersByTimeAsync(100);
-  }
-}
-
-/**
- * The graph hands the ScriptProcessor a 100 ms buffer of `[value, ms]` runs once it has captured
- * its last frame, `waitMs` from now, as Gecko does.
- */
-async function handOver(context: FakeAudioContext, waitMs: number, ...runs: [number, number][]) {
-  await vi.advanceTimersByTimeAsync(waitMs);
-  const data = runs.flatMap(([value, ms]) => Array<number>(ms * 48).fill(value));
-  context.processors[0]?.emitAudio(Float32Array.from(data));
-}
-
-async function parse(chunks: EncodedChunk[]) {
-  const blob = new Blob(
-    chunks.map((c) => chunkBlob(c)),
-    { type: 'video/webm' },
-  );
-  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
-  try {
-    const tracks = await input.getTracks();
-    const video = await input.getPrimaryVideoTrack();
-    const audio = await input.getPrimaryAudioTrack();
-    return {
-      bytes: blob.size,
-      tracks: tracks.map((t) => `${t.type}:${t.codec}`),
-      duration: await input.computeDuration(),
-      video: video
-        ? {
-            width: video.codedWidth,
-            height: video.codedHeight,
-            packets: (await video.computePacketStats()).packetCount,
-            colorSpace: await video.getColorSpace(),
-          }
-        : null,
-      audioPackets: audio ? (await audio.computePacketStats()).packetCount : 0,
-      audioDuration: audio ? await audio.computeDuration() : 0,
-    };
-  } finally {
-    input.dispose();
-  }
-}
-
-/** The lines logged about a stop of the audio graph, in order: the readings, then the silence. */
-const stopLines = (logs: string[]): string[] =>
-  logs.flatMap((line) => /^audio graph stood still|filled with silence/.exec(line) ?? []);
 
 describe('createWebCodecsEncoder', () => {
   beforeEach(() => {
@@ -457,7 +256,7 @@ describe('createWebCodecsEncoder', () => {
       }
     });
 
-    it('fills a stop of the audio graph with silence where the graph stopped', async () => {
+    it('fills a stop of the audio graph with silence once it settled, a quarter second after the graph ran again', async () => {
       const audio = recordAudioTimeline();
       try {
         const { encoder, stop, chunks, logs, context } = setup({ worklet: true });
@@ -469,11 +268,12 @@ describe('createWebCodecsEncoder', () => {
         await render(context, 2, 0.5);
         await stop();
         const runs = audio.runs();
-        expect(runs.map(([value]) => value)).toEqual([0.25, 0, 0.5]);
-        expect(runs[0]?.[1]).toBeCloseTo(2, 1);
-        expect(runs[1]?.[1]).toBeGreaterThan(2.9);
-        expect(runs[1]?.[1]).toBeLessThan(3.1);
-        expect(runs[2]?.[1]).toBeCloseTo(2, 1);
+        // Unwatched by the page, as after a busy spell, the stop first settles: the audio of that
+        // quarter second goes before its silence.
+        expect(runs.map(([value]) => value)).toEqual([0.25, 0.5, 0, 0.5]);
+        expect(runs.map(([, seconds]) => Math.round((seconds ?? 0) * 10) / 10)).toEqual([
+          2, 0.3, 3.1, 1.7,
+        ]);
         expect(stopLines(logs)).toEqual(['audio graph stood still', 'filled with silence']);
         expect((await parse(chunks)).audioDuration).toBeCloseTo(7, 0);
         // The silence went to the muxer a second at a time.
@@ -530,15 +330,9 @@ describe('createWebCodecsEncoder', () => {
   it('keeps what was captured before a pause, and nothing captured during it', async () => {
     const audio = recordAudioTimeline();
     try {
-      const { encoder, stop, logs, context } = setup({ worklet: true });
-      encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
-      await vi.advanceTimersByTimeAsync(0);
-      await render(context, 2, 0.25);
-      const node = context.workletNodes[0];
-      if (!node) throw new Error('no worklet node');
       // Busy when Pause comes: the last second before it and the start of the pause are queued.
       // (A busy page runs no timers either: the drain's one-second wait cannot end meanwhile.)
-      node.holdMessages = true;
+      const { encoder, stop, logs, context, node } = await recordThenGetBusy();
       await render(context, 1, 0.25);
       encoder.pause();
       await render(context, 0.5, 0.75);
@@ -883,4 +677,34 @@ describe('createWebCodecsEncoder through a ScriptProcessor: Pause, Resume and St
       }
     },
   );
+});
+
+describe('createWebCodecsEncoder, a stop the busy page gets the audio of late', () => {
+  it('cuts its silence into the late buffer, where the graph stood still', async () => {
+    const audio = recordAudioTimeline();
+    try {
+      // The page takes no buffer for a while: the tap keeps what it captures, then hands it over
+      // in one buffer. Meanwhile the graph stands still 3 s, which the page reads as it happens.
+      const { encoder, stop, logs, context, node } = await recordThenGetBusy();
+      await render(context, 0.5, 0.5);
+      encoder.mediaTimeMs();
+      await vi.advanceTimersByTimeAsync(3000);
+      encoder.mediaTimeMs();
+      await render(context, 0.5, 0.75);
+      encoder.mediaTimeMs();
+      node.holdMessages = false;
+      node.deliver();
+      await render(context, 1, 0.75);
+      await stop();
+      // Runs shorter than 10 ms are the cut's rounding, a sample or two.
+      const runs = audio.runs().filter(([, seconds]) => (seconds ?? 0) > 0.01);
+      expect(runs.map(([value]) => value)).toEqual([0.25, 0.5, 0, 0.75]);
+      expect(runs.map(([, seconds]) => Math.round((seconds ?? 0) * 10) / 10)).toEqual([
+        2, 0.5, 3.1, 1.5,
+      ]);
+      expect(stopLines(logs)).toEqual(['audio graph stood still', 'filled with silence']);
+    } finally {
+      audio.restore();
+    }
+  });
 });

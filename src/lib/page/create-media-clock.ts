@@ -5,7 +5,9 @@
  * however late the page gets it, so neither a busy page nor the device clock's drift adds silence.
  * Silence goes only where the graph captured nothing: before the first buffer, where the graph
  * stood still (measured by `GraphClock` against the wall clock, and cut into the buffer at that
- * graph time) and where buffers are missing.
+ * graph time) and where buffers are missing. A stop counts in where this moment goes as soon as
+ * it is measured, but becomes silence only once it settled: one the graph makes up meanwhile was
+ * measured from late readings, and its time comes back as the graph's own.
  *
  * A pause cuts its span out of the file: the clock stands still at the pause and goes on from
  * there at the resume. Audio from before the resume that the page gets after it still goes in,
@@ -67,7 +69,7 @@ export function createMediaClock(deps: MediaClockDeps): MediaClock {
 
   const now = (): number => {
     if (pausedAt !== null) return pausedAt;
-    return anchor.file + (readGraph() - anchor.graph) + pendingSeconds();
+    return anchor.file + (readGraph() - anchor.graph) + pendingSeconds() + graph.unsettledSeconds();
   };
 
   return {
@@ -103,7 +105,7 @@ export function createMediaClock(deps: MediaClockDeps): MediaClock {
     resume() {
       if (pausedAt === null) return;
       const graphNow = graph.read();
-      graph.takeStops();
+      graph.forgetStops();
       anchor = { file: pausedAt, graph: graphNow };
       pending = [];
       pausedAt = null;

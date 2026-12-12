@@ -68,8 +68,12 @@ describe('createGraphClock', () => {
     expect(clock.takeStops()).toEqual([]);
     // Running again: the graph was at 1.2 by 104.2, so it stood still for 3 s at most; it moved
     // after 104.1, so for 2.9 s at least. The stop is the upper bound, which no later reading
-    // can pass.
+    // can pass. It counts at once, and settles a quarter second later.
     expect(at(104.2, 1.2)).toBeCloseTo(1.2, 9);
+    expect(clock.unsettledSeconds()).toBeCloseTo(3, 9);
+    expect(clock.takeStops()).toEqual([]);
+    at(104.5, 1.5);
+    expect(clock.unsettledSeconds()).toBe(0);
     const [stop, ...others] = clock.takeStops();
     expect(others).toEqual([]);
     expect(stop?.at).toBe(1.1);
@@ -82,6 +86,7 @@ describe('createGraphClock', () => {
     late.at(100.5, 0);
     late.at(101.4, 0);
     late.at(101.45, 0.05);
+    late.at(101.75, 0.35);
     const [stop] = late.clock.takeStops();
     expect(stop?.at).toBe(0);
     expect(stop?.seconds).toBeCloseTo(1.4, 9);
@@ -89,6 +94,7 @@ describe('createGraphClock', () => {
     brief.at(100.1, 0);
     brief.at(100.2, 0);
     brief.at(100.21, 0.01);
+    brief.at(100.5, 0.3);
     expect(brief.clock.takeStops()[0]?.seconds).toBeCloseTo(0.2, 9);
   });
 
@@ -99,6 +105,7 @@ describe('createGraphClock', () => {
     at(101.4, 0.07);
     at(101.45, 0.12);
     at(101.5, 0.17);
+    at(101.7, 0.37);
     const stops = clock.takeStops();
     expect(stops).toHaveLength(1);
     expect(stops[0]?.seconds).toBeCloseTo(1.33, 9);
@@ -119,20 +126,6 @@ describe('createGraphClock', () => {
     at(104.2, 1.2);
     expect(lines).toEqual([
       'audio graph stood still 3.00 s: currentTime read 1.100 s at 104.100 s, then 1.200 s at 104.200 s',
-    ]);
-  });
-
-  it('says when the graph runs ahead of the wall clock, as after a stop measured from late readings', () => {
-    const { clock, at, lines } = setup();
-    at(101, 1);
-    // A long task, after which the page sees the graph time come back a step at a time.
-    at(103.5, 1);
-    at(103.6, 1.2);
-    expect(clock.takeStops()).toEqual([{ at: 1, seconds: expect.closeTo(2.4, 9) }]);
-    at(103.7, 3.7);
-    expect(lines).toEqual([
-      'audio graph stood still 2.40 s: currentTime read 1.000 s at 103.500 s, then 1.200 s at 103.600 s',
-      'audio graph ran 2.40 s ahead of the wall clock: currentTime read 3.700 s at 103.700 s',
     ]);
   });
 
@@ -171,6 +164,7 @@ describe('createGraphClock', () => {
       move(104.6, 1.6);
       // Read then: 4.5, three seconds past where the graph was.
       expect(marked()).toBeCloseTo(1.5, 9);
+      at(104.9, 1.9);
       expect(clock.takeStops().map((stop) => stop.at)).toEqual([1.4]);
     });
 
@@ -194,8 +188,56 @@ describe('createGraphClock', () => {
     const stops = clock.takeStops();
     expect(stops.length).toBeGreaterThan(5);
     expect(stops.every((stop) => stop.seconds > 0.25)).toBe(true);
-    const total = stops.reduce((sum, stop) => sum + stop.seconds, 0);
+    const total = stops.reduce((sum, stop) => sum + stop.seconds, clock.unsettledSeconds());
     expect(total).toBeGreaterThan(2.6);
     expect(total).toBeLessThan(3);
+  });
+});
+
+describe('createGraphClock, after readings that came late', () => {
+  it('takes back a stop the graph makes up before it settles: the readings that measured it were late', () => {
+    const { clock, at, lines } = setup();
+    at(102, 2);
+    // After a 2.5 s busy spell the page reads graph times from before it, a few milliseconds
+    // apart, then the graph time now (Firefox 162 on CI: 4.160 s, 4.216 s 4 ms later, then 6.664 s).
+    at(104.5, 2.01);
+    at(104.504, 2.066);
+    expect(clock.unsettledSeconds()).toBeCloseTo(2.438, 9);
+    expect(at(104.51, 4.51)).toBeCloseTo(4.51, 9);
+    expect(clock.unsettledSeconds()).toBe(0);
+    at(105, 5);
+    expect(clock.takeStops()).toEqual([]);
+    expect(lines).toEqual([
+      'audio graph stood still 2.44 s: currentTime read 2.010 s at 104.500 s, then 2.066 s at 104.504 s',
+      'audio graph ran 2.44 s ahead of the wall clock: currentTime read 4.510 s at 104.510 s',
+      'audio graph stop at 2.010 s taken back: the graph made up 2.44 s of it',
+    ]);
+  });
+
+  it('keeps the part of a stop the graph does not make up', () => {
+    const { clock, at } = setup();
+    at(101, 1);
+    at(104.1, 1.1);
+    at(104.2, 1.2);
+    // The graph stood still 3 s, and the readings it was measured from were 1 s late.
+    at(104.3, 2.3);
+    expect(clock.unsettledSeconds()).toBeCloseTo(2, 9);
+    at(104.6, 2.6);
+    expect(clock.takeStops()).toEqual([{ at: 1.1, seconds: expect.closeTo(2, 9) }]);
+  });
+
+  it('forgets the stops measured so far, settled or not', () => {
+    const { clock, at } = setup();
+    at(101, 1);
+    at(104.1, 1.1);
+    at(104.2, 1.2);
+    at(104.5, 1.5);
+    at(107.5, 1.5);
+    at(107.6, 1.6);
+    expect(clock.unsettledSeconds()).toBeGreaterThan(0);
+    clock.forgetStops();
+    expect(clock.unsettledSeconds()).toBe(0);
+    at(108, 2);
+    expect(clock.takeStops()).toEqual([]);
   });
 });

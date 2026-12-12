@@ -4,12 +4,24 @@ import { createMediaClock } from './create-media-clock';
 
 const RATE = 48_000;
 
-/** A media clock over a scripted graph clock: `graphNow` is what it reads, `stop()` adds a stop. */
+/**
+ * A media clock over a scripted graph clock: `now` is what it reads, `stops` the settled stops it
+ * hands over, `unsettled` the seconds of the stops not settled yet.
+ */
 function setup(start = 0) {
-  const graph: { now: number; stops: GraphStop[] } = { now: start, stops: [] };
+  const graph: { now: number; stops: GraphStop[]; unsettled: number } = {
+    now: start,
+    stops: [],
+    unsettled: 0,
+  };
   const graphClock: GraphClock = {
     read: () => graph.now,
     takeStops: () => graph.stops.splice(0),
+    unsettledSeconds: () => graph.unsettled,
+    forgetStops: () => {
+      graph.stops = [];
+      graph.unsettled = 0;
+    },
     mark: () => {
       const marked = graph.now;
       return () => marked;
@@ -108,6 +120,35 @@ describe('createMediaClock', () => {
     // The stop is placed once, before the next buffer, and counted once.
     expect(place(11, 1)).toBe(2);
     expect(clock.now()).toBeCloseTo(3.5, 9);
+  });
+
+  it('counts a stop that has not settled where this moment goes, and writes no silence for it yet', () => {
+    const { clock, graph, place } = setup();
+    place(0, 1);
+    graph.now = 1.1;
+    graph.unsettled = 2;
+    expect(clock.now()).toBeCloseTo(3.1, 9);
+    expect(place(1, 0.1)).toBe(0);
+    // The graph made the stop up: its time comes back as the graph's own, and nothing moves.
+    graph.now = 3.1;
+    graph.unsettled = 0;
+    expect(clock.now()).toBeCloseTo(3.1, 9);
+    expect(place(1.1, 2)).toBe(0);
+  });
+
+  it('forgets at a resume the stops measured before it, settled or not', () => {
+    const { clock, graph, place } = setup();
+    place(0, 1);
+    graph.now = 1;
+    graph.unsettled = 0.5;
+    clock.pause();
+    expect(clock.now()).toBe(1.5);
+    graph.now = 4;
+    graph.stops.push({ at: 3, seconds: 1 });
+    clock.resume();
+    expect(graph.unsettled).toBe(0);
+    expect(graph.stops).toEqual([]);
+    expect(clock.now()).toBe(1.5);
   });
 
   it('stands still while paused and goes on from there, without the paused audio', () => {

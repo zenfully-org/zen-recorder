@@ -16,9 +16,17 @@
  * stop lasts up to the upper bound: no later lower bound can pass it, so a stop the page saw
  * through sparse readings is not measured twice.
  *
- * Diagnostics name the two readings behind each stop, and say when the graph runs more than a
- * stop's threshold ahead of the wall clock at once. A stop followed by such a jump was measured
- * from readings that came late, not from a graph that stood still.
+ * A page that was busy can also read graph times from before its busy spell in steps a few
+ * milliseconds apart, so the graph time moves between two readings and the earlier one was late
+ * all the same (Firefox 162): those readings measure a stop the graph never made. The graph then
+ * runs ahead of the wall clock at once, which a graph that stood still never does, and makes up the
+ * stop. So a stop of a running graph settles only a quarter second after it was measured (the
+ * start of a new graph at once): until then it counts in where this moment is
+ * (`unsettledSeconds`), and a jump ahead takes it back, newest first. Only a settled stop becomes
+ * silence in the file (`takeStops`).
+ *
+ * Diagnostics name the two readings behind each stop, say when the graph runs more than a stop's
+ * threshold ahead of the wall clock at once, and when that takes a stop back.
  */
 
 export interface GraphClockDeps {
@@ -26,7 +34,7 @@ export interface GraphClockDeps {
   now: () => number;
   /** The graph's clock as the page reads it (`AudioContext.currentTime`), in seconds. */
   graphTime: () => number;
-  /** A line for Diagnostics: a stop and the readings that measured it, or a jump ahead. */
+  /** A line for Diagnostics: a stop and its readings, a jump ahead, a stop taken back. */
   onLog?: ((message: string) => void) | undefined;
 }
 
@@ -39,8 +47,12 @@ export interface GraphStop {
 export interface GraphClock {
   /** Reads both clocks; returns the graph time now, as the wall clock carries it on (seconds). */
   read(): number;
-  /** The stops measured since the last call, oldest first. */
+  /** The stops settled since the last call, oldest first. */
   takeStops(): GraphStop[];
+  /** The seconds of the stops measured that have not settled yet. */
+  unsettledSeconds(): number;
+  /** Forgets every stop measured so far, settled or not (a resume cuts them out of the file). */
+  forgetStops(): void;
   /**
    * Marks this moment. The function returned reads both clocks and says where the moment fell on
    * the graph's clock as the readings place it by then: a stand-still the readings measure only
@@ -54,6 +66,37 @@ export interface GraphClock {
 const MAX_DRIFT = 0.01;
 /** A graph that falls behind the wall clock by more than this has stood still. */
 const STOP_THRESHOLD_S = 0.25;
+/** How long after it was measured a stop may still be taken back. */
+const SETTLE_S = 0.25;
+
+/** A stop measured, and the wall time it settles at unless the graph makes it up first. */
+interface UnsettledStop {
+  stop: GraphStop;
+  settlesAt: number;
+}
+
+/**
+ * Takes `seconds` back from the stops, newest first; a stop left no longer than the threshold is
+ * dropped, since the readings would not have measured it. Returns the stops left and those taken.
+ */
+function takeBack(
+  unsettled: UnsettledStop[],
+  seconds: number,
+): { left: UnsettledStop[]; taken: { at: number; seconds: number }[] } {
+  let rest = seconds;
+  const left: UnsettledStop[] = [];
+  const taken: { at: number; seconds: number }[] = [];
+  for (const entry of [...unsettled].reverse()) {
+    const part = Math.min(rest, entry.stop.seconds);
+    rest -= part;
+    taken.push({ at: entry.stop.at, seconds: part });
+    const remaining = entry.stop.seconds - part;
+    if (remaining > STOP_THRESHOLD_S) {
+      left.unshift({ ...entry, stop: { ...entry.stop, seconds: remaining } });
+    }
+  }
+  return { left, taken: taken.filter((part) => part.seconds > 0) };
+}
 
 export function createGraphClock(deps: GraphClockDeps): GraphClock {
   let last = { wall: deps.now(), graph: deps.graphTime() };
@@ -62,6 +105,7 @@ export function createGraphClock(deps: GraphClockDeps): GraphClock {
   let running = false;
   let lastMove = last.wall;
   let stops: GraphStop[] = [];
+  let unsettled: UnsettledStop[] = [];
 
   const read = (): number => {
     const reading = { wall: deps.now(), graph: deps.graphTime() };
@@ -70,13 +114,29 @@ export function createGraphClock(deps: GraphClockDeps): GraphClock {
       deps.onLog?.(
         `audio graph ran ${(offset - upper).toFixed(2)} s ahead of the wall clock: currentTime read ${reading.graph.toFixed(3)} s at ${reading.wall.toFixed(3)} s`,
       );
+      const { left, taken } = takeBack(unsettled, offset - upper);
+      unsettled = left;
+      for (const part of taken) {
+        deps.onLog?.(
+          `audio graph stop at ${part.at.toFixed(3)} s taken back: the graph made up ${part.seconds.toFixed(2)} s of it`,
+        );
+      }
     }
     offset = Math.min(offset, upper);
+    stops = [
+      ...stops,
+      ...unsettled.filter((entry) => entry.settlesAt <= reading.wall).map((entry) => entry.stop),
+    ];
+    unsettled = unsettled.filter((entry) => entry.settlesAt > reading.wall);
     if (reading.graph > last.graph) {
       const excess = last.wall - reading.graph - offset;
       if (excess > (running ? STOP_THRESHOLD_S : 0)) {
         const seconds = upper - offset;
-        stops = [...stops, { at: last.graph, seconds }];
+        const stop = { at: last.graph, seconds };
+        // A graph that had not run yet has no audio the readings could be late about, and the
+        // silence before its first buffer must be there when that buffer is.
+        if (running) unsettled = [...unsettled, { stop, settlesAt: reading.wall + SETTLE_S }];
+        else stops = [...stops, stop];
         deps.onLog?.(
           `audio graph stood still ${seconds.toFixed(2)} s: currentTime read ${last.graph.toFixed(3)} s at ${last.wall.toFixed(3)} s, then ${reading.graph.toFixed(3)} s at ${reading.wall.toFixed(3)} s`,
         );
@@ -97,6 +157,11 @@ export function createGraphClock(deps: GraphClockDeps): GraphClock {
       const taken = stops;
       stops = [];
       return taken;
+    },
+    unsettledSeconds: () => unsettled.reduce((sum, entry) => sum + entry.stop.seconds, 0),
+    forgetStops() {
+      stops = [];
+      unsettled = [];
     },
     mark() {
       const wall = deps.now();
