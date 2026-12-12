@@ -5,9 +5,16 @@ import { createGraphClock } from './create-graph-clock';
 function setup(start: { wall: number; graph: number } = { wall: 100, graph: 0 }) {
   let wall = start.wall;
   let graph = start.graph;
-  const clock = createGraphClock({ now: () => wall, graphTime: () => graph });
+  const lines: string[] = [];
+  const clock = createGraphClock({
+    now: () => wall,
+    graphTime: () => graph,
+    onLog: (line) => lines.push(line),
+  });
   return {
     clock,
+    /** What the clock logged. */
+    lines,
     at(nextWall: number, nextGraph: number) {
       wall = nextWall;
       graph = nextGraph;
@@ -102,6 +109,37 @@ describe('createGraphClock', () => {
     at(100.05, 7.05);
     at(100.1, 7.1);
     expect(clock.takeStops()).toEqual([]);
+  });
+
+  it('names the two readings that measured a stop', () => {
+    const { at, lines } = setup();
+    at(101, 1);
+    at(104.1, 1.1);
+    expect(lines).toEqual([]);
+    at(104.2, 1.2);
+    expect(lines).toEqual([
+      'audio graph stood still 3.00 s: currentTime read 1.100 s at 104.100 s, then 1.200 s at 104.200 s',
+    ]);
+  });
+
+  it('says when the graph runs ahead of the wall clock, as after a stop measured from late readings', () => {
+    const { clock, at, lines } = setup();
+    at(101, 1);
+    // A long task, after which the page sees the graph time come back a step at a time.
+    at(103.5, 1);
+    at(103.6, 1.2);
+    expect(clock.takeStops()).toEqual([{ at: 1, seconds: expect.closeTo(2.4, 9) }]);
+    at(103.7, 3.7);
+    expect(lines).toEqual([
+      'audio graph stood still 2.40 s: currentTime read 1.000 s at 103.500 s, then 1.200 s at 103.600 s',
+      'audio graph ran 2.40 s ahead of the wall clock: currentTime read 3.700 s at 103.700 s',
+    ]);
+  });
+
+  it('logs nothing for a graph that drifts', () => {
+    const { at, lines } = setup();
+    for (let step = 1; step <= 600; step++) at(100 + step / 10, (step / 10) * 1.005);
+    expect(lines).toEqual([]);
   });
 
   it('lets a stall shorter than a quarter second pass', () => {

@@ -15,6 +15,10 @@
  * bound above the start the first time the graph time moves (a graph that had not run yet). The
  * stop lasts up to the upper bound: no later lower bound can pass it, so a stop the page saw
  * through sparse readings is not measured twice.
+ *
+ * Diagnostics name the two readings behind each stop, and say when the graph runs more than a
+ * stop's threshold ahead of the wall clock at once. A stop followed by such a jump was measured
+ * from readings that came late, not from a graph that stood still.
  */
 
 export interface GraphClockDeps {
@@ -22,6 +26,8 @@ export interface GraphClockDeps {
   now: () => number;
   /** The graph's clock as the page reads it (`AudioContext.currentTime`), in seconds. */
   graphTime: () => number;
+  /** A line for Diagnostics: a stop and the readings that measured it, or a jump ahead. */
+  onLog?: ((message: string) => void) | undefined;
 }
 
 /** Wall time the graph stood still: where (its graph time) and for how long. */
@@ -60,11 +66,20 @@ export function createGraphClock(deps: GraphClockDeps): GraphClock {
   const read = (): number => {
     const reading = { wall: deps.now(), graph: deps.graphTime() };
     const upper = reading.wall - reading.graph;
+    if (offset - upper > STOP_THRESHOLD_S) {
+      deps.onLog?.(
+        `audio graph ran ${(offset - upper).toFixed(2)} s ahead of the wall clock: currentTime read ${reading.graph.toFixed(3)} s at ${reading.wall.toFixed(3)} s`,
+      );
+    }
     offset = Math.min(offset, upper);
     if (reading.graph > last.graph) {
       const excess = last.wall - reading.graph - offset;
       if (excess > (running ? STOP_THRESHOLD_S : 0)) {
-        stops = [...stops, { at: last.graph, seconds: upper - offset }];
+        const seconds = upper - offset;
+        stops = [...stops, { at: last.graph, seconds }];
+        deps.onLog?.(
+          `audio graph stood still ${seconds.toFixed(2)} s: currentTime read ${last.graph.toFixed(3)} s at ${last.wall.toFixed(3)} s, then ${reading.graph.toFixed(3)} s at ${reading.wall.toFixed(3)} s`,
+        );
         offset = upper;
       } else if (excess > 0) {
         offset += Math.min(excess, MAX_DRIFT * (reading.wall - lastMove));
