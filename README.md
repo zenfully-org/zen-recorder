@@ -228,7 +228,8 @@ Open the popup. A recording whose save failed, or whose tab closed or crashed be
 shows **Retry save**; one stopped before anything was recorded has no file to save and shows only
 **Remove**. If the
 disk is full, free some space: the meeting page holds the recording meanwhile and saves it once it
-can. Then press **Diagnostics** and attach the log to a
+can. If the browser could not write into its download folder, the popup says so: fix the folder,
+then press **Retry save**. If it still does not save, press **Diagnostics** and attach the log to a
 [bug report](https://github.com/zenfully-org/zen-recorder/issues/new/choose) (read it first: it
 names your recordings). [When something goes wrong](docs/user-guide.md#when-something-goes-wrong)
 explains each case.
