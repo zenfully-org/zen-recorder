@@ -76,6 +76,10 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
     enableExtensions: true,
     userDataDir: profileDir,
     args: [
+      // Chrome 147, the oldest the extension supports (`E2E_CHROME` may name it), answers
+      // `Extensions.loadUnpacked`, which `installExtension` sends, only with this flag: "Method
+      // not available" without it. The Chrome for Testing Puppeteer pins needs none and takes it.
+      '--enable-unsafe-extension-debugging',
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
       `--use-file-for-fake-audio-capture=${micToneFile(options.e2eDir)}`,
