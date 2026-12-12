@@ -96,8 +96,8 @@ Coming from 0.3.0 or older, a **Grant access** button after an update, building 
 
 **Never loses a meeting**
 
-- Keeps what it records every few seconds: a closed tab, a crashed tab or a browser crash still
-  leaves a playable file.
+- Keeps what it records every few seconds: a closed tab, a crashed tab, a browser crash or a
+  browser quit mid-call still leaves a playable file.
 - An encoder that fails mid-call leaves the file so far, and the recording goes on in a new one.
 - A full disk or a disabled add-on: the meeting page holds the recording until it can be saved,
   and tells you.

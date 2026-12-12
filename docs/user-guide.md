@@ -285,6 +285,11 @@ Zen Recorder is built never to lose a meeting. Audio and video are kept every fe
   the next time the browser starts.
 - If even that cannot be stored (a full disk), the popup says "not saved yet (tab closed)" a
   minute later and offers **Retry save**. A retried save keeps `(recovered)` in the name.
+- Quitting the browser while a recording runs (its Quit command, or shutting down or logging out
+  of the computer) is like a browser crash: the last few seconds the meeting page still held never
+  reach the add-on, and the file is saved the next time the browser starts, as `(recovered)` and
+  without them. To keep every second, press Stop or leave the call, and let the file save, before
+  you quit.
 
 ### An encoder failure
 
