@@ -88,7 +88,7 @@
   },
   "src/entrypoints/background.ts": {
     "main": {
-      "max-lines-per-function": 132
+      "max-lines-per-function": 130
     }
   },
   "src/entrypoints/popup/App.tsx": {
@@ -191,7 +191,7 @@
   },
   "src/lib/page/create-page-session.ts": {
     "createPageSession": {
-      "max-lines-per-function": 396,
+      "max-lines-per-function": 392,
       "max-statements": 46
     },
     "createPageSession > startNow": {
@@ -208,12 +208,12 @@
   },
   "src/lib/page/create-webcodecs-encoder.test.ts": {
     "arrow#1": {
-      "max-lines-per-function": 419
+      "max-lines-per-function": 412
     }
   },
   "src/lib/page/create-webcodecs-encoder.ts": {
     "createWebCodecsEncoder": {
-      "max-lines-per-function": 208
+      "max-lines-per-function": 206
     },
     "createWebCodecsEncoder > writeLive": {
       "cyclomatic-complexity": 12

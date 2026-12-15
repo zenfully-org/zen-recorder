@@ -12,6 +12,57 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.1 - 2026-12-15
+
+### Fixed
+
+- After the browser was busy for a few seconds, a recording could get seconds of silence nobody
+  heard, and lose as much of the sound right before a Pause. For a moment after a busy spell Firefox
+  reports the sound's clock late, and the recorder took that for the sound standing still (#335)
+- In Google Chrome set to ask where to save each file, a recording whose Save dialog was closed says so
+  in the popup, beside Retry save, instead of only "download interrupted: USER_CANCELED"; the Chrome
+  install steps say that this setting asks for every recording and its notes, and that turning it off
+  saves them on their own (#337)
+- A meeting tab that was already open when you installed Zen Recorder, turned it on or gave it access
+  to the site no longer looks ready to record. Zen Recorder could not hear that call, and Record saved
+  the video with no sound. The status card, the popup and the toolbar button now say the tab needs a
+  reload, and nothing records there until it has one (#338)
+- A meeting tab opened while Zen Recorder could not use its site now shows its status card once you
+  give the site back, in Chrome's site access, Firefox's add-on permissions or the popup's **Grant
+  access**: the card says to reload the tab, and the call records after the reload. Before, that tab
+  showed nothing, and nothing recorded in it until you reloaded it (#341)
+- In Chrome, closing a meeting tab right after its recording's last moments could stop Zen Recorder
+  altogether: Chrome ended the extension, that recording was not saved, and no meeting recorded
+  again until Chrome was restarted. Zen Recorder now builds the file in a way Chrome accepts, and
+  the recording is saved (#343)
+- On Google Meet, your own video is recorded again after you stop presenting your screen. Before,
+  the recording showed your initials in its place for the rest of the meeting, updated once a
+  second (#344)
+- A recording that was running when the browser was killed or closed is saved, marked recovered,
+  about a minute after its last moment when the browser starts again within seconds. Before, it
+  waited for some later start of Zen Recorder, minutes or a whole browser session later (#346)
+- In Chrome, the Options page no longer says that video needs a setting called resistFingerprinting
+  left off: that setting is Firefox's, and Chrome has none like it (#350)
+- In Chrome on Linux without an emoji font, the popup showed an empty box where it marks a recording
+  with video and the number of video tiles being recorded. Both marks are now icons of their own and
+  show in every browser (#351)
+- In Chrome, a recording no longer gets a short silence, 20 ms to a quarter second, right after its
+  sound starts (#353)
+- In Chrome, turning the extension off and on again during a recording no longer loses the rest of
+  the meeting: the meeting tab gets its status card back and the recording saves as one whole file
+  (#354)
+- When the browser cannot write into its download folder (a file has the subfolder's name, or the
+  browser may not write there), the failed save says so in the meeting tab, the popup and
+  Diagnostics, and says to fix the folder and press Retry save, instead of only "download
+  interrupted: FILE_FAILED" or "An unexpected error occurred" (#355)
+- In Chrome, a Google Meet call shown in a picture-in-picture window (Meet's "Open
+  picture-in-picture", or the window Chrome opens when you switch tabs) records its video instead of
+  "No video tiles", and a call moved there while you wait alone starts recording once someone joins
+  (#360)
+- In Chrome, unmuting a meeting tab you muted with the browser's own control (its speaker icon or
+  "Mute site") no longer loses about a second of the recording's audio, everyone's and your
+  microphone's, right after the unmute (#361)
+
 ## 0.6.0 - 2026-12-11
 
 ### Added
