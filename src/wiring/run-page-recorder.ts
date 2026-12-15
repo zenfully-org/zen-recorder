@@ -91,6 +91,7 @@ export function runPageRecorder(options: PageRecorderOptions): void {
         ? { createSink: () => window.document.createElement('audio') }
         : {}),
       ...(platform.canvasColour ? { canvasColour: platform.canvasColour } : {}),
+      audioOutput: platform.audioOutput,
       createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tap }),
       startedLate,
     });

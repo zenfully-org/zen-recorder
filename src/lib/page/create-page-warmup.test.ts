@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIXER_CONTEXT_OPTIONS } from '@/lib/page/create-mixer';
+import { MIXER_CONTEXT_OPTIONS } from '@/lib/page/mixer-context-options';
 import { createFakeAudioContext } from '@/test/fakes/create-fake-audio-context';
 import { createPageWarmup } from './create-page-warmup';
 
@@ -16,6 +16,12 @@ describe('createPageWarmup', () => {
     const { audio, win } = page('allowed');
     createPageWarmup({ win, log: () => undefined }).hold(true);
     expect(audio.constructedWith).toEqual([MIXER_CONTEXT_OPTIONS]);
+  });
+
+  it("opens it without an output device where the mixer's has none", () => {
+    const { audio, win } = page('allowed');
+    createPageWarmup({ win, audioOutput: 'none', log: () => undefined }).hold(true);
+    expect(audio.constructedWith).toEqual([{ ...MIXER_CONTEXT_OPTIONS, sinkId: { type: 'none' } }]);
   });
 
   it('opens none while the autoplay policy blocks contexts, and says it waits', () => {

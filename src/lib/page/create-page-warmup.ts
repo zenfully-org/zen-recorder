@@ -9,7 +9,7 @@ import {
   createAudioWarmup,
   type WarmContext,
 } from '@/lib/page/create-audio-warmup';
-import { MIXER_CONTEXT_OPTIONS } from '@/lib/page/create-mixer';
+import { type AudioOutput, mixerContextOptions } from '@/lib/page/mixer-context-options';
 
 export interface PageWarmupDeps {
   win: {
@@ -19,12 +19,16 @@ export interface PageWarmupDeps {
   };
   /** The context that keeps the graph running; by default the page's, with the mixer's options. */
   createWarmContext?: (() => WarmContext) | undefined;
+  /** Whether the mixer's context opens an output device; this one matches it. */
+  audioOutput?: AudioOutput | undefined;
   log: (level: 'info' | 'warn', message: string) => void;
 }
 
-export function createPageWarmup({ win, createWarmContext, log }: PageWarmupDeps): AudioWarmup {
+export function createPageWarmup(deps: PageWarmupDeps): AudioWarmup {
+  const { win, createWarmContext, log } = deps;
+  const options = mixerContextOptions(deps.audioOutput ?? 'device');
   return createAudioWarmup({
-    createContext: createWarmContext ?? (() => new win.AudioContext(MIXER_CONTEXT_OPTIONS)),
+    createContext: createWarmContext ?? (() => new win.AudioContext(options)),
     canStart: () => canStartAudioContext(win.navigator),
     now: () => win.performance.now(),
     onLog: log,

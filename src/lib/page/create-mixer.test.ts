@@ -26,6 +26,15 @@ describe('createMixer', () => {
     expect(ctx.constantSources[0]?.connected).toEqual([ctx.streamDestination]);
   });
 
+  it('opens no output device when asked (Chrome stops one for a second at a tab unmute)', () => {
+    const { options } = setup({}, { output: 'none' });
+    expect(options()).toEqual({
+      sampleRate: 48_000,
+      latencyHint: 'playback',
+      sinkId: { type: 'none' },
+    });
+  });
+
   it('honours a custom sample rate', () => {
     const { options } = setup({}, { sampleRate: 44_100 });
     expect(options()).toEqual({ sampleRate: 44_100, latencyHint: 'playback' });

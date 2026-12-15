@@ -14,15 +14,11 @@
  * plays each track on a muted element of its own (`createSink`).
  */
 
-/**
- * The mixer's context: 48 kHz, the rate of Opus and of WebRTC audio. Firefox runs one audio graph
- * per window, sample rate and output device, so a context opened to warm the mixer's graph up
- * must be made with these.
- */
-export const MIXER_CONTEXT_OPTIONS = {
-  sampleRate: 48_000,
-  latencyHint: 'playback',
-} as const satisfies AudioContextOptions;
+import {
+  type AudioOutput,
+  MIXER_CONTEXT_OPTIONS,
+  mixerContextOptions,
+} from '@/lib/page/mixer-context-options';
 
 export interface Mixer {
   readonly context: AudioContext;
@@ -50,6 +46,11 @@ export type MixerSink = Pick<HTMLMediaElement, 'muted' | 'srcObject' | 'play' | 
 export interface MixerOptions {
   sampleRate?: number;
   /**
+   * Whether the context opens an output device (`Platform.audioOutput`): by default it does, as
+   * Firefox needs; `'none'` where a device only makes it stand still (`mixerContextOptions`).
+   */
+  output?: AudioOutput;
+  /**
    * Makes a muted element to play each mixed track on, for a browser whose Web Audio renders a
    * remote WebRTC track silent unless an element plays it (Chromium, crbug 121673). Without it the
    * graph alone takes the track, as Firefox's does.
@@ -68,7 +69,7 @@ export interface MixerDocument {
 export function createMixer(doc: MixerDocument, options: MixerOptions = {}): Mixer {
   const Ctor = options.AudioContext ?? doc.defaultView?.AudioContext ?? AudioContext;
   const context = new Ctor({
-    ...MIXER_CONTEXT_OPTIONS,
+    ...mixerContextOptions(options.output ?? 'device'),
     sampleRate: options.sampleRate ?? MIXER_CONTEXT_OPTIONS.sampleRate,
   });
   const destination = context.createMediaStreamDestination();
