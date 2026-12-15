@@ -13,6 +13,8 @@ export function createSettingsProbes(
     'settings:video-on': () => save({ videoMode: 'tiles' }),
     // A folder name Firefox makes `meetings.local.download`, which its downloads API refuses.
     'settings:subfolder-local': () => save({ downloadSubfolder: 'meetings.local' }),
+    // A home folder's way to a subfolder: `~ Recordings` once cleaned, which both browsers refused.
+    'settings:subfolder-home': () => save({ downloadSubfolder: '~/Recordings' }),
     'settings:subfolder-default': () =>
       save({ downloadSubfolder: getDefaultSettings().downloadSubfolder }),
     // The page believes it is visible; the meeting notes must still know it is not.

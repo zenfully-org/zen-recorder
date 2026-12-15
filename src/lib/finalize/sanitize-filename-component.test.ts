@@ -46,6 +46,18 @@ describe('sanitizeFilenameComponent', () => {
     expect(sanitizeFilenameComponent(input)).toBe(expected);
   });
 
+  // Chrome's downloads API refuses a name with a Unicode noncharacter ("Invalid filename").
+  it.each([
+    { name: 'U+FDD0', input: 'Q3\uFDD0plan' },
+    { name: 'U+FDEF', input: 'Q3\uFDEFplan' },
+    { name: 'U+FFFE', input: 'Q3\uFFFEplan' },
+    { name: 'U+FFFF', input: 'Q3\uFFFFplan' },
+    { name: 'U+1FFFE', input: 'Q3\u{1FFFE}plan' },
+    { name: 'U+10FFFF', input: 'Q3\u{10FFFF}plan' },
+  ])('removes the noncharacter $name', ({ input }) => {
+    expect(sanitizeFilenameComponent(input)).toBe('Q3plan');
+  });
+
   it.each([
     { name: 'an emoji', input: 'Party 🎉 time' },
     { name: 'an emoji with a variation selector', input: 'Heart ❤\uFE0F check' },
