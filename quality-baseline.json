@@ -191,14 +191,14 @@
   },
   "src/lib/page/create-page-session.ts": {
     "createPageSession": {
-      "max-lines-per-function": 392,
+      "max-lines-per-function": 386,
       "max-statements": 46
     },
     "createPageSession > startNow": {
       "max-lines-per-function": 86
     },
     "file": {
-      "max-lines": 493
+      "max-lines": 491
     }
   },
   "src/lib/page/create-video-recorder.test.ts": {
@@ -357,11 +357,6 @@
     },
     "createFakeZoomPage": {
       "max-lines-per-function": 222
-    }
-  },
-  "src/wiring/run-bridge.ts": {
-    "runBridge": {
-      "pseudo-random": 1
     }
   }
 }
