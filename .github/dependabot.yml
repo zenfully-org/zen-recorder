@@ -40,7 +40,7 @@ updates:
     labels: [dependencies]
     ignore:
       # Mediabunny 1.63 and later find no usable track in a raw MediaRecorder file, so the remux
-      # of an audio-only recording fails (#305). Remove this once #305 is fixed.
+      # of an audio-only recording fails. Remove this once the remux works with them.
       - dependency-name: mediabunny
         versions: ['>= 1.63.0']
     groups:
