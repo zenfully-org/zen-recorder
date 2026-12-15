@@ -4,7 +4,6 @@
  */
 import path from 'node:path';
 import { z } from 'zod';
-import { expectEventually } from './expect-eventually';
 import {
   backgroundDiagnostics,
   briefStored,
@@ -26,6 +25,7 @@ import {
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
 import { meetingUrl } from './targets';
 import { waitForFirstChunk } from './wait-for-first-chunk';
+import { waitForSavedLine } from './wait-for-saved-line';
 
 const videoModeSchema = z.object({ videoMode: z.string() });
 
@@ -61,9 +61,7 @@ export async function scenarioChunkNotStored({ browser, target }: ScenarioContex
       for (const line of await linesOf()) console.log(`  diagnostics: ${line}`);
       throw error;
     });
-    // The background logs the save once the recording is marked saved, a moment after the file.
-    await expectEventually(`status of ${id}`, async () => (await stored())?.status, 'saved');
-    const lines = await linesOf(file);
+    const { lines, chunks } = await waitForSavedLine(() => linesOf(file));
     const ended = (await pageDiagnostics(page)).filter((line) => line.includes('recording ended'));
     for (const line of [...lines, ...ended.slice(-1)].sort()) console.log(`  diagnostics: ${line}`);
     const info = await inspectWebm(file);
@@ -77,8 +75,7 @@ export async function scenarioChunkNotStored({ browser, target }: ScenarioContex
     // Every chunk the page recorded is in the file: the one that failed was stored when resent.
     const sent = ended.at(-1)?.match(/after (\d+) chunks/)?.[1];
     if (sent === undefined) throw new Error('the page logged no "recording ended" line');
-    const saved = lines.map((line) => line.match(/^\S+ info: saved .* \((\d+) chunks/)?.[1]);
-    expectEqual(saved.find(Boolean), sent, 'chunks in the file (the page recorded)');
+    expectEqual(chunks, sent, 'chunks in the file (the page recorded)');
     if (!(info.durationS > 10)) throw new Error(`file too short: ${info.durationS} s`);
   } finally {
     await probe(page, 'settings:video-on');

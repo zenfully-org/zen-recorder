@@ -30,6 +30,7 @@ import {
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
 import { meetingUrl } from './targets';
 import { waitForFirstChunk } from './wait-for-first-chunk';
+import { waitForSavedLine } from './wait-for-saved-line';
 
 const armedSchema = z.object({ armed: z.literal(true) });
 const restoredSchema = z.object({ failed: z.number() });
@@ -111,7 +112,7 @@ export async function scenarioDiskFullTold({ browser, target }: ScenarioContext)
     for (const line of await linesOf()) console.log(`  diagnostics: ${line}`);
     throw error;
   });
-  const lines = await linesOf(saved);
+  const { lines, chunks } = await waitForSavedLine(() => linesOf(saved));
   const pageEnd = (await pageDiagnostics(page)).findLast((line) =>
     line.includes('recording ended'),
   );
@@ -133,8 +134,7 @@ export async function scenarioDiskFullTold({ browser, target }: ScenarioContext)
   expectEqual((await diskFullToasts(idle)).length, 0, 'disk-full toasts in the idle tab');
   // Every chunk the page recorded is in the file: the ones that failed were stored when resent.
   const recorded = pageEnd?.match(/after (\d+) chunks/)?.[1];
-  const joined = lines.map((line) => line.match(/ info: saved .* \((\d+) chunks, /)?.[1]);
-  expectEqual(joined.find(Boolean), recorded, 'chunks in the file (the page recorded)');
+  expectEqual(chunks, recorded, 'chunks in the file (the page recorded)');
   expectEqual((await storedRecording(page, id))?.status, 'saved', 'status of the recording');
   if (!(info.durationS > 20)) throw new Error(`file too short: ${info.durationS} s`);
   if (!info.video) throw new Error('the file has no video track');
