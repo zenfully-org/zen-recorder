@@ -90,7 +90,7 @@ async function runTarget(
   console.log(`\n━━ ${target.label} (${E2E_BROWSER}) ━━`);
   const browser = await launch();
   try {
-    const id = await browser.installExtension(EXTENSION_DIR);
+    const { id } = await browser.installExtension(EXTENSION_DIR);
     console.log(`extension installed: ${id}`);
     await waitForExtensionReady(browser, meetingUrl(target));
     await assertAudioWorks(browser, meetingUrl(target));

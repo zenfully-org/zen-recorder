@@ -286,7 +286,7 @@ async function main(): Promise<void> {
   const server = await startFixtureServer(PORT);
   const browser = await launch({ prefs: { 'intl.locale.requested': 'en-US' } });
   try {
-    const extensionId = await browser.installExtension(EXTENSION_DIR);
+    const { id: extensionId } = await browser.installExtension(EXTENSION_DIR);
     await waitForExtensionReady(browser, MEETING_URL);
     await assertAudioWorks(browser, MEETING_URL);
     await writePictures(await takePictures(browser, extensionId));
