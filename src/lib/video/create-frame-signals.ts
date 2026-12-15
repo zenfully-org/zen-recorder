@@ -9,12 +9,22 @@
  * after the picture already changed, so a tile that got a frame in the last `ACTIVE_MS` also counts
  * as changed on every tick: moving pictures are drawn as before, only still ones are skipped.
  * Verified in Firefox 155.
+ *
+ * A page can move a `<video>` into another window and back: Meet shows its call in a
+ * picture-in-picture window in Chrome (Document Picture-in-Picture). Chrome schedules an element's
+ * callback with the document it is in when a frame comes, and once that window closed with one
+ * scheduled, the element's callbacks never run again, not even new ones in the page (Chrome 157,
+ * one close in two). So a video outside the page's document keeps the provider's key and gets no
+ * callback, and one that left the page with its callback pending counts as changed until that
+ * callback runs, which may be never.
  */
 import type { VideoTile } from '@/lib/types';
 
 export interface FrameSignalsDeps {
   requestAnimationFrame: (callback: (at: number) => void) => number;
   now: () => number;
+  /** The page's document: callbacks are armed only for a video in it. */
+  document: Document;
 }
 
 export interface FrameSignals {
@@ -32,6 +42,8 @@ const ACTIVE_MS = 150;
 interface VideoState {
   frames: number;
   armed: boolean;
+  /** The element was seen outside the page while its callback was pending. */
+  leftArmed: boolean;
   lastFrameAt: number;
 }
 
@@ -52,19 +64,39 @@ export function createFrameSignals(deps: FrameSignalsDeps): FrameSignals {
     });
   };
 
-  /** The element's frame count and last frame time; arms one callback at a time. */
   const stateOf = (video: HTMLVideoElement): VideoState => {
-    const state = videos.get(video) ?? { frames: 0, armed: false, lastFrameAt: -Infinity };
+    const state = videos.get(video) ?? {
+      frames: 0,
+      armed: false,
+      leftArmed: false,
+      lastFrameAt: -Infinity,
+    };
     videos.set(video, state);
-    if (!state.armed) {
-      state.armed = true;
-      video.requestVideoFrameCallback(() => {
-        state.frames++;
-        state.lastFrameAt = deps.now();
-        state.armed = false;
-      });
-    }
     return state;
+  };
+
+  /** Arms one callback at a time. */
+  const arm = (video: HTMLVideoElement, state: VideoState): void => {
+    if (state.armed) return;
+    state.armed = true;
+    video.requestVideoFrameCallback(() => {
+      state.frames++;
+      state.lastFrameAt = deps.now();
+      state.armed = false;
+      state.leftArmed = false;
+    });
+  };
+
+  /** The tile's key from its frame count, or null where the count cannot be trusted. */
+  const counted = (video: HTMLVideoElement, now: number): number | null => {
+    const state = stateOf(video);
+    if (video.ownerDocument !== deps.document) {
+      state.leftArmed ||= state.armed;
+      return null;
+    }
+    if (state.leftArmed) return null;
+    arm(video, state);
+    return now - state.lastFrameAt < ACTIVE_MS ? null : state.frames;
   };
 
   return {
@@ -77,8 +109,7 @@ export function createFrameSignals(deps: FrameSignalsDeps): FrameSignals {
         if (!painting || !source || !('requestVideoFrameCallback' in source)) {
           return tile.frameKey;
         }
-        const state = stateOf(source);
-        return now - state.lastFrameAt < ACTIVE_MS ? tile.frameKey : state.frames;
+        return counted(source, now) ?? tile.frameKey;
       };
     },
   };

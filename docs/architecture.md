@@ -188,6 +188,17 @@ Meet's Trusted Types policy blocks Workers; only the audio tap leaves the main t
 snapshots a shared canvas once per frame, and it lowers the frame rate (15, 7.5 or 5 fps) when the
 page gets busy, then raises it again.
 
+A page can show its call in another window. Meet in Chrome opens a Document Picture-in-Picture
+window (its "Open picture-in-picture", and Chrome's automatic one when the person switches tabs) and
+moves the video tiles into it; the call controls and the people badge stay on the page. While that
+window shows tiles, the recorder draws them from there, laid out in that window's size
+(`findCallTiles`), and the provider reads the call from both documents (`readMeetingPage`). A video
+tile counts as unchanged only while `requestVideoFrameCallback` says it got no new frame, and that
+signal is trusted for a video in the page alone: Chrome schedules the callback with the document the
+element is in, and once a picture-in-picture window closed with one scheduled, the element's
+callbacks never run again (Chrome 157). A video in the window, or one that left the page with its
+callback pending, counts as changed on every frame until that callback runs.
+
 A canvas that a worker paints (Zoom's tiles) is the one source that can freeze the page: Firefox
 answers a snapshot of it by asking that worker and blocking the main thread until it replies, for up
 to 10 seconds. A worker that paints with a 2D context can even need the main thread to take that
@@ -237,10 +248,10 @@ Each service (Google Meet, Zoom, Microsoft Teams) is a "provider" behind one con
 | --- | --- |
 | `ProviderDescriptor` | The static facts: id, name, the hosts it runs on, where its fake page lives. The build, the popup and the fixture server read them. |
 | `meetingUrl(meetingId)` | On the descriptor: the meeting's link built from its id alone, for the meeting notes, or `null` where the service has none (Teams' links need more than the id). Built from the id so nothing of the page's own address (a passcode, your name) reaches a file. |
-| `readMeeting(page)` | Is this page a meeting, what is it called, has the user been let in (not a pre-join screen or a lobby), and how many others are there. A call it recognizes by its media alone, on a screen it does not know, says what it looked for (`unknownLayout`). Read every second, so it must be cheap and never throw. |
+| `readMeeting(page)` | Is this page a meeting, what is it called, has the user been let in (not a pre-join screen or a lobby), and how many others are there. A call it recognizes by its media alone, on a screen it does not know, says what it looked for (`unknownLayout`). Read every second, so it must be cheap and never throw. `page` holds the tab's document and, while the page shows its call in a picture-in-picture window, that window's document (`pictureInPicture`): a provider whose service moves the call there reads both. |
 | `installCapture(window, listener)` | Installs the media hooks at `document_start` and reports remote audio, the microphone and whether the call is connected. It installs in a browser where WebRTC is switched off too, which has no `RTCPeerConnection`: the WebRTC hook then finds no connection, and the microphone is still heard. |
 | `readMicMuted(document)` | Optional: the mute state the page shows, for services that do not mute the microphone track; null when it cannot tell, and the microphone then records. A microphone control in a state the provider does not know is null, never a guess, and `readMeeting` names that state (`unknownMicState`) for Diagnostics. |
-| `findTiles(root)` | The video tiles to draw, with their position, name and kind, in the order the page paints them: where two overlap, the one on top comes later (document order, for tiles stacked as siblings). The recording draws them in that order. Called for every frame, so it caches nothing. |
+| `findTiles(root)` | The video tiles to draw, with their position, name and kind, in the order the page paints them: where two overlap, the one on top comes later (document order, for tiles stacked as siblings). The recording draws them in that order. Called for every frame, so it caches nothing. `root` is the picture-in-picture window's document while that window shows tiles, else the page's. |
 | `readPresence(page)` | Who is in the call, who shares a screen and how the page shows the user's microphone, for the meeting notes; null when it cannot tell (not a meeting, a lobby, a call the page no longer shows, a call the user is leaving). The recording does not depend on it. |
 | `notesCapabilities` | The most `readPresence` can observe on the service: a count of the people, a list of everyone (`roster`), the user's own tile (`self`), that someone shares (`share`), and who (`shareBy`). |
 

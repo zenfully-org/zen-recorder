@@ -414,7 +414,7 @@ you share it.
 
 | Service | Where it works | Notes |
 |---|---|---|
-| Google Meet | `meet.google.com` | The reference implementation; live-tested with two participants and a shared screen. |
+| Google Meet | `meet.google.com` | The reference implementation; live-tested with two participants and a shared screen. In Chrome, Meet can show the call in a picture-in-picture window (its "Open picture-in-picture", or by itself when you switch tabs): the recording takes the video from that window while it is open. |
 | Zoom | the web client (`app.zoom.us/wc/…`, "Join from browser"), and Zoom Events sessions in the browser (`events.zoom.us`); not the desktop app | Join the meeting's audio ("Join Audio by Computer") or there is nothing to record. While the Zoom tab is in the background Zoom stops showing your own camera, so the recording shows initials for that time (audio is unaffected). The recording ends when you leave or when the host ends the meeting (then about 5 seconds later, or as soon as you click OK). Closing the tab ends it too. Live-tested with two participants, a screen share and the waiting room. A Zoom Events session records like a meeting, named after the session, with the session's id as the meeting id and no link in the notes (the session's page opens no meeting by itself); a webinar's attendees see no participant count, so the notes give none. Zoom Events was modelled on a saved session page; the live test is pending. |
 | Microsoft Teams | `teams.microsoft.com`, `teams.live.com`, `teams.cloud.microsoft` | Signed-in calls have no meeting id in the address: `{code}` in the file name template is `teams-call` for them (the default template uses the title). Live-tested up to the lobby so far; the in-call test is pending. |
 

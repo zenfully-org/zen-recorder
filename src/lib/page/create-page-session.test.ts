@@ -973,7 +973,7 @@ describe('createPageSession providers', () => {
     });
     await startInCall();
     expect(tileFinders).toHaveLength(1);
-    expect(tileFinders[0]?.()).toBe(page.tiles);
+    expect(tileFinders[0]?.()?.tiles).toBe(page.tiles);
   });
 
   it('ignores a malformed command from the bridge', async () => {

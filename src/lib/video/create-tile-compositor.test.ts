@@ -3,7 +3,7 @@ import type { VideoTile } from '@/lib/types';
 import { createFakeCanvas } from '@/test/fakes/create-fake-canvas';
 import { createTileCompositor, type TileCompositorDeps } from './create-tile-compositor';
 import type { DrawOptions } from './draw-composite-frame';
-import type { LayoutCell } from './layout-tiles';
+import type { LayoutCell, LayoutSize } from './layout-tiles';
 
 /** A `<video>` as Firefox has it (happy-dom's has no `videoWidth`). */
 function video(): HTMLVideoElement {
@@ -34,11 +34,10 @@ function setup(overrides: Partial<TileCompositorDeps> = {}) {
   const compositor = createTileCompositor({
     createCanvas: () => fake.canvas,
     size: { width: 1920, height: 1080 },
-    viewport: () => ({ width: 1000, height: 500 }),
     labels: true,
     findTiles: () => {
       time += 1;
-      return tiles;
+      return { tiles, viewport: { width: 1000, height: 500 } };
     },
     layout: (found) => {
       time += 2;
@@ -227,6 +226,22 @@ describe('createTileCompositor', () => {
     compositor.dispose();
     expect((await compositor.drawFrame({ force: true })).drawn).toBe(false);
     expect([fake.canvas.width, fake.canvas.height]).toEqual([0, 0]);
+  });
+});
+
+// A page can move its tiles into a picture-in-picture window (Meet in Chrome).
+describe('createTileCompositor, tiles in another window', () => {
+  it('lays the tiles out in the size of the window they were found in', async () => {
+    const viewports: LayoutSize[] = [];
+    const { compositor } = setup({
+      findTiles: () => ({ tiles: [tile('a')], viewport: { width: 800, height: 600 } }),
+      layout: (_found, viewport) => {
+        viewports.push(viewport);
+        return [];
+      },
+    });
+    await compositor.drawFrame();
+    expect(viewports).toEqual([{ width: 800, height: 600 }]);
   });
 });
 

@@ -13,8 +13,9 @@ import { createPageSession, type PageSessionDeps } from '@/lib/page/create-page-
 import { parsePageLog } from '@/lib/protocol/parse-page-log';
 import { parseTabSnapshot } from '@/lib/protocol/parse-tab-snapshot';
 import { createMeetProvider } from '@/lib/providers/meet/create-meet-provider';
-import type { MeetingProvider } from '@/lib/providers/types';
-import type { TabSnapshot, VideoTile } from '@/lib/types';
+import type { CallWindow, MeetingProvider } from '@/lib/providers/types';
+import type { TabSnapshot } from '@/lib/types';
+import type { FoundTiles } from '@/lib/video/create-tile-compositor';
 import { connectTestBridge } from '@/test/connect-test-bridge';
 import {
   createFakeAudioContext,
@@ -63,6 +64,11 @@ export interface SessionOptions {
   createSink?: () => MixerSink;
   /** The session starts after its page loaded: the add-on came to a tab already open. */
   startedLate?: boolean;
+  /**
+   * Chrome's Document Picture-in-Picture on the page's window: the test opens and closes the
+   * window by setting `window`.
+   */
+  pictureInPicture?: { window: CallWindow | null };
 }
 
 /**
@@ -137,6 +143,7 @@ function fakeSessionWindow(options: SessionOptions) {
         },
       },
       MediaRecorder: recorder.Ctor,
+      ...(options.pictureInPicture ? { documentPictureInPicture: options.pictureInPicture } : {}),
       ...(options.defaultFactories ? { AudioContext: AudioCtor } : {}),
       ...(options.webcodecsGlobals ? { VideoEncoder: {}, AudioEncoder: {} } : {}),
     }),
@@ -194,10 +201,10 @@ function listenAsBridge(win: Win) {
 function videoDeps(options: SessionOptions) {
   const { probe } = options;
   const videoRecorders: FakeVideoRecorder[] = [];
-  const tileFinders: (() => VideoTile[])[] = [];
+  const tileFinders: (() => FoundTiles)[] = [];
   const createVideoRecorder = (input: {
     plan: { fps: number };
-    findTiles: () => VideoTile[];
+    findTiles: () => FoundTiles;
     onError: (error: Error) => void;
     onChunk: (chunk: EncodedChunk) => void;
     onLog?: (message: string) => void;

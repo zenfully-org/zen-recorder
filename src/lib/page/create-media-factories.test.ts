@@ -36,7 +36,7 @@ describe('createMediaFactories', () => {
     const input: VideoRecorderInput = {
       plan: unused<VideoPlan>(),
       context: unused<AudioContext>(),
-      findTiles: () => [],
+      findTiles: () => ({ tiles: [], viewport: { width: 1280, height: 720 } }),
       onChunk: () => undefined,
       onError: () => undefined,
     };

@@ -21,12 +21,18 @@ export interface SourceSnapshot {
   close(): void;
 }
 
+/** The page's tiles, with the size of the window they are laid out in. */
+export interface FoundTiles {
+  tiles: VideoTile[];
+  viewport: LayoutSize;
+}
+
 export interface TileCompositorDeps {
   createCanvas: () => HTMLCanvasElement;
   size: LayoutSize;
-  viewport: () => LayoutSize;
   labels: boolean;
-  findTiles: () => VideoTile[];
+  /** The tiles and the window they are in, read together: a page can move them to another. */
+  findTiles: () => FoundTiles;
   layout: (tiles: VideoTile[], viewport: LayoutSize, canvas: LayoutSize) => LayoutCell[];
   signature: (tiles: VideoTile[]) => string;
   draw: (ctx: Canvas2d, cells: LayoutCell[], options: DrawOptions) => void;
@@ -127,14 +133,15 @@ export function createTileCompositor(deps: TileCompositorDeps): TileCompositor {
       if (disposed) return NOT_DRAWN;
       const started = deps.now();
       const keyOf = deps.frameKeys();
-      const found = deps.findTiles().map((tile) => ({ ...tile, frameKey: keyOf(tile) }));
+      const { tiles: shown, viewport } = deps.findTiles();
+      const found = shown.map((tile) => ({ ...tile, frameKey: keyOf(tile) }));
       tiles = found.length;
       const signature = deps.signature(found);
       const foundAt = deps.now();
       if (!options.force && signature === lastSignature) {
         return { ...NOT_DRAWN, findMs: foundAt - started };
       }
-      const cells = deps.layout(found, deps.viewport(), deps.size);
+      const cells = deps.layout(found, viewport, deps.size);
       const laidOut = deps.now();
       const taking = takeSnapshots(cells, deps, guard);
       const requested = deps.now();

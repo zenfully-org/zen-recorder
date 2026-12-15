@@ -25,9 +25,10 @@ const showsSelfView = (tile: Element): boolean => {
   return SELF_LIGATURES.some((ligature) => text.includes(ligature));
 };
 
-export function readMeetPresence(root: ParentNode, count: number | null): MeetingPresence {
+/** `roots`: the page, and the picture-in-picture window Meet can move its tiles into. */
+export function readMeetPresence(roots: ParentNode[], count: number | null): MeetingPresence {
   const seen = new Map<string, Seen>();
-  for (const tile of root.querySelectorAll(TILE)) {
+  for (const tile of roots.flatMap((root) => [...root.querySelectorAll(TILE)])) {
     const key = tile.getAttribute('data-participant-id');
     // An empty id names nobody the next reading could find again.
     if (!key) continue;

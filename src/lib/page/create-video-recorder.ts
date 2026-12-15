@@ -7,7 +7,7 @@ import { type AudioTap, type AudioTapDeps, createAudioTap } from '@/lib/page/cre
 import { createByteBatcher } from '@/lib/page/create-byte-batcher';
 import type { EncodedChunk, Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createWebCodecsEncoder } from '@/lib/page/create-webcodecs-encoder';
-import type { ChunkPayload, VideoTile } from '@/lib/types';
+import type { ChunkPayload } from '@/lib/types';
 import { computeFrameSignature } from '@/lib/video/compute-frame-signature';
 import { createFrameClock, type FrameClock } from '@/lib/video/create-frame-clock';
 import { createFrameSignals } from '@/lib/video/create-frame-signals';
@@ -16,7 +16,11 @@ import {
   type FrameStatsSnapshot,
   type RecentLoad,
 } from '@/lib/video/create-frame-stats';
-import { createTileCompositor, type SourceSnapshot } from '@/lib/video/create-tile-compositor';
+import {
+  createTileCompositor,
+  type FoundTiles,
+  type SourceSnapshot,
+} from '@/lib/video/create-tile-compositor';
 import { drawCompositeFrame } from '@/lib/video/draw-composite-frame';
 import { layoutTiles } from '@/lib/video/layout-tiles';
 import type { VideoPlan } from '@/lib/video/pick-video-plan';
@@ -26,8 +30,8 @@ export interface VideoRecorderDeps {
   plan: VideoPlan;
   /** The mixer's context: the audio tap reads the mixed stream through it. */
   context: AudioContext;
-  /** The provider's tile lookup, run on every frame. */
-  findTiles: () => VideoTile[];
+  /** The call's tiles and the window they are in (`findCallTiles`), read on every frame. */
+  findTiles: () => FoundTiles;
   onChunk: (chunk: EncodedChunk) => void;
   onError: (error: Error) => void;
   onLog?: (message: string) => void;
@@ -109,11 +113,11 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
   const signals = createFrameSignals({
     requestAnimationFrame: (callback) => win.requestAnimationFrame(callback),
     now,
+    document: win.document,
   });
   const compositor = createTileCompositor({
     createCanvas: () => win.document.createElement('canvas'),
     size: { width: plan.width, height: plan.height },
-    viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
     labels: plan.labels,
     findTiles: deps.findTiles,
     layout: layoutTiles,

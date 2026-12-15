@@ -12,14 +12,14 @@ function show(...tiles: FakeVideoTileOptions[]): void {
   document.body.append(...tiles.map((tile) => createFakeVideoTile(document, tile).container));
 }
 
-const people = () => readMeetPresence(document, null).participants;
+const people = () => readMeetPresence([document], null).participants;
 
 describe('readMeetPresence', () => {
   beforeEach(() => document.body.replaceChildren());
 
   it('reads every tile by its participant id, the user by the self view controls', () => {
     show(SELF, ANA);
-    expect(readMeetPresence(document, 2)).toEqual({
+    expect(readMeetPresence([document], 2)).toEqual({
       participants: [
         { key: 'spaces/x/devices/1', name: 'You', self: true },
         { key: 'spaces/x/devices/2', name: 'Ana Souza', self: false },
@@ -33,8 +33,18 @@ describe('readMeetPresence', () => {
     });
   });
 
+  it('reads the tiles of every root it is given, in order', () => {
+    show(SELF);
+    const pictureInPicture = document.implementation.createHTMLDocument('');
+    pictureInPicture.body.append(createFakeVideoTile(pictureInPicture, ANA).container);
+    expect(readMeetPresence([document, pictureInPicture], 2).participants).toEqual([
+      { key: 'spaces/x/devices/1', name: 'You', self: true },
+      { key: 'spaces/x/devices/2', name: 'Ana Souza', self: false },
+    ]);
+  });
+
   it('finds nobody on a page without tiles', () => {
-    expect(readMeetPresence(document, null)).toMatchObject({ participants: [], count: null });
+    expect(readMeetPresence([document], null)).toMatchObject({ participants: [], count: null });
   });
 
   it('finds the user alone', () => {
@@ -61,7 +71,7 @@ describe('readMeetPresence', () => {
       { key: 'spaces/x/devices/1', name: 'You', self: true },
       { key: 'spaces/x/devices/2', name: 'Ana Souza', self: false },
     ]);
-    expect(readMeetPresence(document, 2).share).toEqual({ kind: 'unknown' });
+    expect(readMeetPresence([document], 2).share).toEqual({ kind: 'unknown' });
   });
 
   it('takes the name from whichever tile of the person shows one', () => {

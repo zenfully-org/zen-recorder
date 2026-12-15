@@ -51,6 +51,12 @@ export interface FixtureTarget {
    */
   framedSession?: { lobbyPath: string; meetingId: string; title: string };
   /**
+   * The service can show its call in a Document Picture-in-Picture window (Meet in Chrome, its
+   * "Open picture-in-picture"), and the fake page models it: `openPictureInPicture()` moves its
+   * tiles there. Without it scenario 118 is skipped.
+   */
+  pictureInPicture?: true;
+  /**
    * The service holds a call where WebRTC is switched off (Zoom's web client, over WebSockets) and
    * the fake page models it. Scenario 79 then records a call in a browser without WebRTC.
    */
@@ -79,6 +85,7 @@ const TARGETS: FixtureTarget[] = [
     noMeetingPath: '/landing',
     tiles: { call: 2, sharing: 3 },
     otherAddress: { path: '/meet/abc-defg-hij', meetingId: 'abc-defg-hij', title: 'Fixture call' },
+    pictureInPicture: true,
     unknownAddresses: [
       { path: '/zz/abc-defg-hij', shape: '/aa/aaa-aaaa-aaa' },
       { path: '/call/2026/abc-defg-hij', shape: '/aaaa/0000/aaa-aaaa-aaa' },
