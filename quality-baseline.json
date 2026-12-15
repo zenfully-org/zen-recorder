@@ -121,12 +121,12 @@
   },
   "src/lib/bridge/create-bridge.test.ts": {
     "arrow#1": {
-      "max-lines-per-function": 270
+      "max-lines-per-function": 264
     }
   },
   "src/lib/bridge/create-bridge.ts": {
     "createBridge": {
-      "max-lines-per-function": 104
+      "max-lines-per-function": 100
     }
   },
   "src/lib/capture/install-media-element-capture.ts": {
@@ -149,7 +149,7 @@
   },
   "src/lib/messaging/create-background-port.ts": {
     "createBackgroundPort": {
-      "max-lines-per-function": 91
+      "max-lines-per-function": 87
     }
   },
   "src/lib/page/create-audio-tap.test.ts": {

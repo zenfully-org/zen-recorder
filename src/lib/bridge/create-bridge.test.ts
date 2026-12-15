@@ -60,6 +60,20 @@ function started(): RecordingStartedInfo {
 }
 
 /** An overlay that shows nothing: for a test that only looks at the snapshots it gets. */
+/** A Port that is always connected and takes every send. */
+function quietPort(): BackgroundPort {
+  return {
+    connect() {},
+    reconnect() {},
+    connected: () => true,
+    send: () => true,
+    sendChunk: async () => {},
+    sendEnd: async () => {},
+    sendEvents: async () => {},
+    close() {},
+  };
+}
+
 function quietOverlay(): Omit<OverlayHandle, 'update'> {
   return {
     toast: () => undefined,
@@ -113,6 +127,7 @@ function setup(
     events: [],
     closed: false,
     connect: vi.fn(),
+    reconnect: vi.fn(),
     connected: () => true,
     send: (message) => {
       port.sent.push(message);
@@ -157,6 +172,8 @@ function setup(
   const unwatch = vi.fn();
   let pageHideListener: (() => void) | null = null;
   const removePageHide = vi.fn();
+  let pageRestoredListener: (() => void) | null = null;
+  const removePageRestored = vi.fn();
   const logs: string[] = [];
   const timers: { handler: () => void; ms: number }[] = [];
   const bridge = createBridge({
@@ -176,6 +193,10 @@ function setup(
     onPageHide: (listener) => {
       pageHideListener = listener;
       return removePageHide;
+    },
+    onPageRestored: (listener) => {
+      pageRestoredListener = listener;
+      return removePageRestored;
     },
     mountOverlay: async (onCommand) => {
       overlayCommand = onCommand;
@@ -204,9 +225,12 @@ function setup(
     timers,
     unwatch,
     removePageHide,
+    removePageRestored,
     flush,
     /** The page goes away (a navigation, a closed tab): Firefox fires `pagehide`. */
     pageHide: () => pageHideListener?.(),
+    /** The page comes back from the back/forward cache (`pageshow` with `persisted`). */
+    pageRestored: () => pageRestoredListener?.(),
     fromBackground: (m: BackgroundToTab) => onPortMessage?.(m),
     changeSettings: (s: Settings) => settingsListener?.(s),
     clickOverlay: (c: LifecycleCommand) => overlayCommand?.(c),
@@ -481,18 +505,11 @@ describe('createBridge', () => {
     const bridge = createBridge({
       bridgeId: 'b-1',
       messenger: bridgeMessenger,
-      createPort: () => ({
-        connect() {},
-        connected: () => true,
-        send: () => true,
-        sendChunk: async () => {},
-        sendEnd: async () => {},
-        sendEvents: async () => {},
-        close() {},
-      }),
+      createPort: quietPort,
       loadSettings: async () => getDefaultSettings(),
       watchSettings: () => () => undefined,
       onPageHide: () => () => undefined,
+      onPageRestored: () => () => undefined,
       mountOverlay: () =>
         new Promise((resolve) => {
           mount.resolve = resolve;
@@ -511,7 +528,7 @@ describe('createBridge', () => {
   });
 
   it('dispose tears everything down', async () => {
-    const { bridge, port, overlay, unwatch, removePageHide, flush } = setup();
+    const { bridge, port, overlay, unwatch, removePageHide, removePageRestored, flush } = setup();
     await bridge.start();
     await flush();
     bridge.dispose();
@@ -519,6 +536,7 @@ describe('createBridge', () => {
     expect(overlay.destroyed).toBe(true);
     expect(unwatch).toHaveBeenCalled();
     expect(removePageHide).toHaveBeenCalled();
+    expect(removePageRestored).toHaveBeenCalled();
     bridge.dispose();
   });
 });
@@ -678,5 +696,21 @@ describe('createBridge, meeting events', () => {
       rejected: 0,
     });
     expect(port.events).toEqual([batch]);
+  });
+});
+
+describe('createBridge, back from the back/forward cache', () => {
+  beforeEach(() => vi.useRealTimers());
+
+  // Chrome closes a page's Ports when the page enters the back/forward cache and tells only the
+  // background: a page restored from it relayed nothing, and a recording there stored no chunk.
+  it('connects its Port again when the page comes back from the back/forward cache', async () => {
+    const { bridge, port, pageRestored, flush } = setup();
+    await bridge.start();
+    await flush();
+    expect(port.reconnect).not.toHaveBeenCalled();
+    pageRestored();
+    expect(port.reconnect).toHaveBeenCalledTimes(1);
+    bridge.dispose();
   });
 });

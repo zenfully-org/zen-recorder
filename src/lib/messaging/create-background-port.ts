@@ -17,6 +17,14 @@ export const TAB_PORT_NAME = 'zen-recorder:tab';
 
 export interface BackgroundPort {
   connect(): void;
+  /**
+   * Drops the Port, even one that looks connected, and connects again at once. For a Port the
+   * browser closed without telling this side: Chrome closes a page's Ports when the page enters
+   * the back/forward cache and fires `onDisconnect` in the background only, so here the Port takes
+   * messages as before and nobody answers them. The sends waiting for an ack fail, so their
+   * senders send again on the new Port.
+   */
+  reconnect(): void;
   connected(): boolean;
   send(message: TabToBackground): boolean;
   sendChunk(chunk: ChunkMessage): Promise<void>;
@@ -77,6 +85,32 @@ function ackKey(message: BackgroundToTab): string | null {
   }
 }
 
+/** Rejects every send still waiting for an ack with `error`. */
+function failAll(
+  pending: Map<string, Pending>,
+  clearTimeout: BackgroundPortDeps['clearTimeout'],
+  error: Error,
+): void {
+  for (const entry of pending.values()) {
+    clearTimeout(entry.timer);
+    entry.reject(error);
+  }
+  pending.clear();
+}
+
+/** Resolves the send waiting for the ack `key`, if any. */
+function settle(
+  pending: Map<string, Pending>,
+  clearTimeout: BackgroundPortDeps['clearTimeout'],
+  key: string,
+): void {
+  const entry = pending.get(key);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  pending.delete(key);
+  entry.resolve();
+}
+
 export function createBackgroundPort(deps: BackgroundPortDeps): BackgroundPort {
   const ackTimeoutMs = deps.ackTimeoutMs ?? 10_000;
   const reconnectDelayMs = deps.reconnectDelayMs ?? 1_000;
@@ -86,27 +120,11 @@ export function createBackgroundPort(deps: BackgroundPortDeps): BackgroundPort {
   let reconnectTimer = 0;
   const pending = new Map<string, Pending>();
 
-  const failPending = (error: Error): void => {
-    for (const entry of pending.values()) {
-      deps.clearTimeout(entry.timer);
-      entry.reject(error);
-    }
-    pending.clear();
-  };
+  const failPending = (error: Error): void => failAll(pending, deps.clearTimeout, error);
 
   const scheduleReconnect = (): void => {
-    if (closed) return;
     deps.clearTimeout(reconnectTimer);
     reconnectTimer = deps.setTimeout(connect, reconnectDelayMs);
-  };
-
-  /** Resolves the send waiting for the ack `key`, if any. */
-  const settle = (key: string): void => {
-    const entry = pending.get(key);
-    if (!entry) return;
-    deps.clearTimeout(entry.timer);
-    pending.delete(key);
-    entry.resolve();
   };
 
   const send = (message: TabToBackground): boolean => {
@@ -134,11 +152,13 @@ export function createBackgroundPort(deps: BackgroundPortDeps): BackgroundPort {
       const message = parseBackgroundToTab(raw);
       if (!message) return;
       const key = ackKey(message);
-      if (key) settle(key);
+      if (key) settle(pending, deps.clearTimeout, key);
       else deps.onMessage(message);
     });
     next.onDisconnect.addListener(() => {
-      if (port === next) port = null;
+      // A Port `reconnect` replaced: what waits now waits on the new one.
+      if (port !== next) return;
+      port = null;
       failPending(new Error('background disconnected'));
       scheduleReconnect();
     });
@@ -161,8 +181,18 @@ export function createBackgroundPort(deps: BackgroundPortDeps): BackgroundPort {
       }
     });
 
+  const reconnect = (): void => {
+    if (closed) return;
+    const dead = port;
+    port = null;
+    failPending(new Error('background disconnected'));
+    connect();
+    dead?.disconnect();
+  };
+
   return {
     connect,
+    reconnect,
     connected: () => port !== null,
     send,
     sendChunk: (chunk) => sendAcked({ type: 'chunk', chunk }),

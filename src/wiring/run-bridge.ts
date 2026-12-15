@@ -67,6 +67,15 @@ const connectEventOf = (target: Platform) =>
       }
     : {};
 
+/** Calls `listener` when the page comes back from the back/forward cache. */
+const onPageRestored = (listener: () => void): (() => void) => {
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) listener();
+  };
+  window.addEventListener('pageshow', onPageShow);
+  return () => window.removeEventListener('pageshow', onPageShow);
+};
+
 export async function runBridge(ctx: ContentScriptContext, options: BridgeOptions): Promise<void> {
   if (!(options.shouldRun ?? isTopFrame)(window)) return;
   if (!ownsPage(options.descriptor, window.location, getProviderCatalog())) return;
@@ -119,6 +128,7 @@ export async function runBridge(ctx: ContentScriptContext, options: BridgeOption
       window.addEventListener('pagehide', onPageHide);
       return () => window.removeEventListener('pagehide', onPageHide);
     },
+    onPageRestored,
     mountOverlay: async (onCommand) => {
       const shadowUi = await mountStatusCard(ctx, options.descriptor.id, onCommand);
       ui = shadowUi;

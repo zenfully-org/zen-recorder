@@ -10,6 +10,8 @@
  * nothing, so the pages behave as they would without it. A `<meta>` policy could not do this: it
  * applies only once the parser reaches it, after the extension's scripts ran at document start,
  * and it cannot name a report URL.
+ * Every page is sent `no-store`, as the services send theirs, except one asked for with
+ * `?cacheable` (`fixtureCacheControl`), which the browser may keep in its back/forward cache.
  * Usage: `tsx scripts/fixture-server.ts` (or imported by the e2e script). Port: FIXTURE_PORT (4173).
  */
 import { readFile } from 'node:fs/promises';
@@ -18,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getProviderCatalog } from '../src/lib/providers/get-provider-catalog';
 import { resolveFixtureProvider } from '../src/lib/providers/resolve-fixture-provider';
+import { fixtureCacheControl } from './fixture-cache-control';
 
 const FIXTURE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -67,7 +70,7 @@ export function startFixtureServer(
       const body = await readFile(path.join(FIXTURE_DIR, file));
       res.writeHead(200, {
         'content-type': SHARED_FILES.get(url.pathname) ?? 'text/html; charset=utf-8',
-        'cache-control': 'no-store',
+        'cache-control': fixtureCacheControl(url, req.headers.referer),
         ...(SHARED_FILES.has(url.pathname)
           ? {}
           : { 'content-security-policy-report-only': REPORT_ONLY_POLICY }),

@@ -49,6 +49,11 @@ export interface BridgeDeps {
   watchSettings: (listener: (settings: Settings) => void) => () => void;
   /** Calls `listener` on the window's `pagehide`; returns the function that removes it. */
   onPageHide: (listener: () => void) => () => void;
+  /**
+   * Calls `listener` when the page comes back from the back/forward cache (`pageshow` with
+   * `persisted`); returns the function that removes it.
+   */
+  onPageRestored: (listener: () => void) => () => void;
   mountOverlay: (onCommand: (command: LifecycleCommand) => void) => Promise<OverlayHandle | null>;
   setInterval: (handler: () => void, ms: number) => number;
   clearInterval: (id: number) => void;
@@ -75,6 +80,14 @@ function toPageConfig(settings: Settings, bridgeId: string): PageConfig {
     bridgeId,
     meetingNotes: settings.meetingNotes,
   };
+}
+
+/** Writes a page's log line to the bridge's console and sends it on to the background. */
+function relayLog(data: unknown, port: BackgroundPort, log: BridgeDeps['log']): void {
+  const parsed = parsePageLog(data);
+  if (!parsed) return;
+  log[parsed.level](parsed.message);
+  port.send({ type: 'log', log: parsed });
 }
 
 export function createBridge(deps: BridgeDeps): Bridge {
@@ -157,12 +170,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
           return { ok: true } as const;
         }),
         messenger.onMessage('page:events', ({ data }) => relayEvents(data, port, deps.log.warn)),
-        messenger.onMessage('page:log', ({ data }) => {
-          const parsed = parsePageLog(data);
-          if (!parsed) return;
-          deps.log[parsed.level](parsed.message);
-          port.send({ type: 'log', log: parsed });
-        }),
+        messenger.onMessage('page:log', ({ data }) => relayLog(data, port, deps.log)),
         // Inside the page's pagehide, before the bridge's own end below.
         messenger.onSync('page:handover', ({ data }) => {
           const handover = parsePageHandover(data);
@@ -173,6 +181,9 @@ export function createBridge(deps: BridgeDeps): Bridge {
           messenger.notifySync('bridge:handover', undefined);
           endUnended(relay);
         }),
+        // Chrome closed the Port when the page entered the cache and told the background only:
+        // here it still takes messages, and nobody answers them.
+        deps.onPageRestored(() => port.reconnect()),
       );
       // The page may have signalled ready before our listeners existed.
       configurePage();

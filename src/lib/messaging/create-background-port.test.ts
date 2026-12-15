@@ -210,6 +210,47 @@ describe('createBackgroundPort', () => {
   });
 });
 
+describe('createBackgroundPort, reconnecting a Port the browser closed silently', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // Chrome closes a page's Ports when it enters the back/forward cache and tells the background
+  // only: on the page's side the Port takes messages as before, and nobody ever answers them.
+  it('replaces a Port that went dead without an event: pending sends fail, the new one says hello', async () => {
+    const { bg, ports, connect } = setup();
+    bg.connect();
+    bg.send({ type: 'snapshot', snapshot });
+    const pending = bg.sendChunk(chunk);
+    bg.reconnect();
+    await expect(pending).rejects.toThrow('background disconnected');
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(ports[0]?.disconnected).toBe(true);
+    expect(ports[1]?.posted).toEqual([{ type: 'hello', snapshot }]);
+    const resent = bg.sendChunk(chunk);
+    // The dead Port's late disconnect changes nothing: the new Port's send still waits for its ack.
+    ports[0]?.disconnectFromOtherSide();
+    // Past the reconnect delay, short of the ack timeout.
+    vi.advanceTimersByTime(60);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(bg.connected()).toBe(true);
+    ports[1]?.receive({ type: 'ack', recordingId: 'r', seq: 0 });
+    await expect(resent).resolves.toBeUndefined();
+  });
+
+  it('reconnects from no Port at all, and not once closed', () => {
+    const { bg, connect } = setup({ failConnect: 1 });
+    bg.connect();
+    expect(bg.connected()).toBe(false);
+    bg.reconnect();
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(bg.connected()).toBe(true);
+    bg.close();
+    bg.reconnect();
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(bg.connected()).toBe(false);
+  });
+});
+
 describe('createBackgroundPort, meeting events', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
