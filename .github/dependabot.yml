@@ -38,6 +38,11 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     labels: [dependencies]
+    ignore:
+      # Mediabunny 1.63 and later find no usable track in a raw MediaRecorder file, so the remux
+      # of an audio-only recording fails (#305). Remove this once #305 is fixed.
+      - dependency-name: mediabunny
+        versions: ['>= 1.63.0']
     groups:
       security:
         applies-to: security-updates
