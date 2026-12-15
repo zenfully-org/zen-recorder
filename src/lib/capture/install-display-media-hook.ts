@@ -1,14 +1,20 @@
 /**
  * Wraps `navigator.mediaDevices.getDisplayMedia` so the recorder knows when the user shares a
  * screen from the meeting page, on every service: the meeting notes say when the user's own share
- * started and stopped, which no service's page shows reliably. The wrapper is a Proxy over the
+ * started and stopped, which no service's page shows reliably, and the recording takes the sound
+ * a share carries (Chrome's "Also share tab audio"), which the others hear. The wrapper is a Proxy over the
  * browser's function, so the page sees the same name, length and native `toString`, and gets the
  * browser's own answer, refusals included. Installed at document_start, before the page's scripts,
  * and after the test builds' stand-in screen, which it then wraps like the browser's own.
  */
 
+/** A shared track, as far as the hook reads it: the picture's settings name what was shared. */
+interface SharedTrack {
+  getSettings(): { displaySurface?: string };
+}
+
 /** A shared stream, as far as the hook reads it. */
-type Shared<Track> = Promise<{ getVideoTracks(): Track[] }>;
+type Shared<Track> = Promise<{ getVideoTracks(): Track[]; getAudioTracks(): Track[] }>;
 
 /** Where the page looks `getDisplayMedia` up. */
 interface DisplayMedia<Track> {
@@ -20,12 +26,15 @@ export interface DisplayMediaHookHandle {
 }
 
 /**
- * Reports each video track a share starts with (`onScreen`), once the browser resolved the call.
- * Null where the page has no `getDisplayMedia` (an insecure page, a browser without it).
+ * Reports each video track a share starts with (`onScreen`), and each audio track (`onAudio`) with
+ * the surface its picture shows (`displaySurface`: `browser` for a tab, `window`, `monitor`), once
+ * the browser resolved the call. Null where the page has no `getDisplayMedia` (an insecure page, a
+ * browser without it).
  */
-export function installDisplayMediaHook<Track>(
+export function installDisplayMediaHook<Track extends SharedTrack>(
   mediaDevices: DisplayMedia<Track> | undefined,
   onScreen: (track: Track) => void,
+  onAudio: (track: Track, surface: string | undefined) => void,
 ): DisplayMediaHookHandle | null {
   const original = mediaDevices?.getDisplayMedia;
   if (mediaDevices === undefined || typeof original !== 'function') return null;
@@ -34,7 +43,10 @@ export function installDisplayMediaHook<Track>(
       const result: Shared<Track> = Reflect.apply(target, thisArg, args);
       result
         .then((stream) => {
-          for (const track of stream.getVideoTracks()) onScreen(track);
+          const screens = stream.getVideoTracks();
+          for (const track of screens) onScreen(track);
+          const surface = screens[0]?.getSettings().displaySurface;
+          for (const track of stream.getAudioTracks()) onAudio(track, surface);
         })
         .catch(() => {
           /* The page handles a refused share itself; there is no screen to report. */

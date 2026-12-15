@@ -68,6 +68,7 @@ gets each difference as an option or a dependency and never reads the browser's 
 | The port the bridge hands the page | in a `CustomEvent`'s `detail` (pages recorded by older releases read it there) | in a `MessageEvent`'s `ports`: Chrome carries no port from the content script's world in a `detail` |
 | Remote audio in Web Audio | a track plays into the mixer as it is | a remote WebRTC track is silent in Web Audio unless an element plays it too: each mixed track plays on a muted `<audio>` element |
 | The recorder's audio contexts (the mixer's and the warm-up's) | they open an output device, which they play nothing to: Firefox runs a graph only where it can open one | they open none (`sinkId: { type: 'none' }`): Chrome closes the output device of a tab muted for over 5 s and opens it again at the unmute, and a context with a device stood still meanwhile, about a second the file kept as silence |
+| A screen share's sound | none: Firefox shares no sound with a screen | a tab's sound joins the mixer while the share lasts; a screen's or a window's holds the meeting page's own sound, and stays out unless the browser kept that out (`restrictOwnAudio`) |
 | The audio tap's module | a `moz-extension:` URL | a `chrome-extension:` URL |
 | Whether an audio context may start | `navigator.getAutoplayPolicy` | no such API: the page's user activation decides |
 | The remux (Mediabunny) | loaded when a recording is saved | bundled with the background: a service worker cannot `import()`; `load-remux.chrome.ts` is the twin Chrome's build takes |

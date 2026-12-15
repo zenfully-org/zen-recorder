@@ -19,6 +19,9 @@ class FakeMediaStream {
   getVideoTracks(): MediaStreamTrack[] {
     return this.#tracks.filter((t) => t.kind === 'video');
   }
+  addTrack(track: MediaStreamTrack): void {
+    if (!this.#tracks.includes(track)) this.#tracks.push(track);
+  }
 }
 
 vi.stubGlobal('MediaStream', FakeMediaStream);
