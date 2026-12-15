@@ -8,6 +8,10 @@
  * resolves that host's shadow root in the page's world and sets it on the page's window. The card
  * shows nothing to click before its first update, which comes after it is mounted, so the few
  * milliseconds this takes are never seen by a scenario.
+ *
+ * A frame on another site than its page (Zoom Events' session frame) runs in a process of its own,
+ * a DevTools target of its own that a tab's session does not reach: the run watches each such
+ * frame the same way.
  */
 import type { CDPSession, Page, Target } from 'puppeteer';
 import { z } from 'zod';
@@ -65,9 +69,8 @@ async function handOver(session: CDPSession, contextId: number): Promise<void> {
   await session.send('Runtime.callFunctionOn', { objectId: root, functionDeclaration: HAND_OVER });
 }
 
-/** Watches one page (a tab) for card hosts, in every document it loads from now on. */
-export async function handCardOver(page: Page): Promise<void> {
-  const session = await page.createCDPSession();
+/** Watches one target (a tab, or a frame in a process of its own) for card hosts, in every document it loads from now on. */
+async function watchCards(session: CDPSession): Promise<void> {
   session.on('Runtime.bindingCalled', (event) => {
     const call = bindingSchema.safeParse(event);
     if (!call.success || call.data.name !== BINDING) return;
@@ -84,11 +87,29 @@ export async function handCardOver(page: Page): Promise<void> {
   ]);
 }
 
-/** Watches every tab the browser opens. */
+/** Watches one page (a tab) for card hosts, in every document it loads from now on. */
+export async function handCardOver(page: Page): Promise<void> {
+  await watchCards(await page.createCDPSession());
+}
+
+/**
+ * Watches a target Puppeteer calls `other`: a frame in a process of its own, or a worker, which
+ * has no Page domain and is let go.
+ */
+async function watchFrameTarget(target: Target): Promise<void> {
+  const session = await target.createCDPSession();
+  await watchCards(session).catch(() => session.detach());
+}
+
+/** Watches every tab the browser opens, and every frame it runs in a process of its own. */
 export function handCardsOverInEveryTab(browser: {
   on(event: 'targetcreated', handler: (target: Target) => void): unknown;
 }): void {
   browser.on('targetcreated', (target) => {
+    if (target.type() === 'other') {
+      watchFrameTarget(target).catch(() => undefined);
+      return;
+    }
     if (target.type() !== 'page') return;
     target
       .page()
