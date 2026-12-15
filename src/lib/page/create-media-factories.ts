@@ -4,7 +4,8 @@
  * options (`getPlatform`): how the encoders hand their chunks over, and the mixer's sinks.
  */
 
-import type { ChunkPayload, VideoTile } from '@/lib/types';
+import type { ChunkPayload } from '@/lib/types';
+import type { FoundTiles } from '@/lib/video/create-tile-compositor';
 import type { VideoPlan } from '@/lib/video/pick-video-plan';
 import {
   createMediaRecorderEncoder,
@@ -32,7 +33,7 @@ export interface AudioEncoderInput extends EncoderCallbacks {
 export type VideoRecorderInput = EncoderCallbacks & {
   plan: VideoPlan;
   context: AudioContext;
-  findTiles: () => VideoTile[];
+  findTiles: () => FoundTiles;
   onLog?: (message: string) => void;
   payload?: ChunkPayload;
   canvasColour?: VideoColorSpaceInit;

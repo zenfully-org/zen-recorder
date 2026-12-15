@@ -41,6 +41,11 @@ describeProviderContract({
       meet.showCall(spec);
       return at('/abc-defg-hij');
     },
+    inPictureInPicture: (pictureInPicture) => {
+      document.title = 'Standup - Google Meet';
+      meet.showCallInPictureInPicture(pictureInPicture, { others: [{ name: 'Ana' }] });
+      return at('/abc-defg-hij');
+    },
   },
   inCallTiles: 2,
 });
@@ -114,6 +119,44 @@ describe('createMeetProvider', () => {
     expect(provider.readPresence({ location: at('/abc-defg-hij'), document })?.count).toBeNull();
     document.querySelector('.google-symbols')?.remove();
     expect(provider.readPresence({ location: at('/abc-defg-hij'), document })).toBeNull();
+  });
+});
+
+// Meet's "Open picture-in-picture" (and Chrome's automatic one) moves the call's tiles into a
+// Document Picture-in-Picture window and leaves the page its call controls and people badge.
+describe('createMeetProvider, the call in a picture-in-picture window', () => {
+  const showInPictureInPicture = (): Document => {
+    document.body.replaceChildren();
+    document.title = 'Standup - Google Meet';
+    const pictureInPicture = document.implementation.createHTMLDocument('');
+    meet.showCallInPictureInPicture(pictureInPicture, { others: [{ name: 'Ana' }] });
+    return pictureInPicture;
+  };
+
+  it('reads the call admitted, with its people, from the tiles in the window', () => {
+    const pictureInPicture = showInPictureInPicture();
+    const location = at('/abc-defg-hij');
+    const provider = providerAt();
+    expect(provider.readMeeting({ location, document, pictureInPicture })).toEqual({
+      meetingId: 'abc-defg-hij',
+      title: 'Standup',
+      admitted: true,
+      remoteParticipants: 1,
+    });
+    expect(provider.readPresence({ location, document, pictureInPicture })).toMatchObject({
+      participants: [
+        { name: 'You', self: true },
+        { name: 'Ana', self: false },
+      ],
+      count: 2,
+    });
+  });
+
+  it('finds the tiles in the window, and none on the page', () => {
+    const pictureInPicture = showInPictureInPicture();
+    const provider = providerAt();
+    expect(provider.findTiles(pictureInPicture).map((tile) => tile.name)).toEqual(['You', 'Ana']);
+    expect(provider.findTiles(document)).toEqual([]);
   });
 });
 

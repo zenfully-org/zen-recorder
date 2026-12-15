@@ -36,6 +36,23 @@ describe('readDomHints', () => {
     ],
     ['empty icon elements', '<i class="google-symbols"></i>', { inCallUi: false, admitted: false }],
   ])('%s', (_label, html, expected) => {
-    expect(readDomHints(dom(html))).toEqual(expected);
+    expect(readDomHints([dom(html)])).toEqual(expected);
   });
+
+  // Meet's picture-in-picture window takes the tiles; the call controls stay on the page.
+  it.each([
+    ['the tiles in the window', '<i class="google-symbols">call_end</i>', TILE, true],
+    ['the window empty', `<i class="google-symbols">call_end</i>${TILE}`, '', true],
+    [
+      'the knocking lobby beside an empty window',
+      '<i class="google-symbols">call_end</i>',
+      '',
+      false,
+    ],
+  ])(
+    'reads the page and the picture-in-picture window together: %s',
+    (_label, page, window, admitted) => {
+      expect(readDomHints([dom(page), dom(window)])).toEqual({ inCallUi: true, admitted });
+    },
+  );
 });

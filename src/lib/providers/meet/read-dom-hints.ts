@@ -19,13 +19,17 @@ export interface DomHints {
   admitted: boolean;
 }
 
-export function readDomHints(root: ParentNode): DomHints {
+/**
+ * Reads the hints from every root that shows the call: the page, and the picture-in-picture
+ * window Meet moves its tiles into (its call controls stay on the page).
+ */
+export function readDomHints(roots: ParentNode[]): DomHints {
   const symbols = new Set<string>();
-  for (const el of root.querySelectorAll(SYMBOL_SELECTOR)) {
+  for (const el of roots.flatMap((root) => [...root.querySelectorAll(SYMBOL_SELECTOR)])) {
     const text = el.textContent?.trim();
     if (text) symbols.add(text);
   }
   const inCallUi = symbols.has('call_end');
-  const admitted = inCallUi && root.querySelector(TILE_SELECTOR) !== null;
+  const admitted = inCallUi && roots.some((root) => root.querySelector(TILE_SELECTOR) !== null);
   return { inCallUi, admitted };
 }

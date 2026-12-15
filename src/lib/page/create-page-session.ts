@@ -35,6 +35,7 @@ import { createVideoGate } from '@/lib/page/create-video-gate';
 import { createVideoProbe, type ProbeVideo } from '@/lib/page/create-video-probe';
 import type { VideoRecorder } from '@/lib/page/create-video-recorder';
 import { createVisibilityWatch } from '@/lib/page/create-visibility-watch';
+import { findCallTiles } from '@/lib/page/find-call-tiles';
 import { formatBacklogFull } from '@/lib/page/format-backlog-full';
 import { formatRecordingStarted } from '@/lib/page/format-recording-started';
 import { installVisibilitySpoof } from '@/lib/page/install-visibility-spoof';
@@ -43,6 +44,7 @@ import { micStateOf } from '@/lib/page/mic-state-of';
 import { onPageGone } from '@/lib/page/on-page-gone';
 import { pageLifecycleConfig } from '@/lib/page/page-lifecycle-config';
 import { readCallState } from '@/lib/page/read-call-state';
+import { readMeetingPage } from '@/lib/page/read-meeting-page';
 import { type PageDebugInfo, readPageDebug } from '@/lib/page/read-page-debug';
 import { recordingEnd } from '@/lib/page/recording-end';
 import { PAGE_TICK_MS, recordingStart } from '@/lib/page/recording-start';
@@ -142,7 +144,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   const pageBacklog = createPageBacklog(deps.backlogLimitBytes ?? (() => MAX_PENDING_BYTES));
 
   const readMeeting = (): MeetingState =>
-    provider.readMeeting({ location: deps.readLocation(), document: win.document });
+    provider.readMeeting(readMeetingPage(win, deps.readLocation()));
 
   let config: PageConfig = parsePageConfig(undefined);
   /** What the provider last read from the page; refreshed on navigation, media events and ticks. */
@@ -278,7 +280,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
         video = makeVideoRecorder({
           plan,
           context: mixer.context,
-          findTiles: () => provider.findTiles(win.document),
+          findTiles: () => findCallTiles(win, (root) => provider.findTiles(root)),
           onLog: (message) => log('info', message),
           ...callbacks,
         });

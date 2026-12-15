@@ -14,7 +14,7 @@ import { readDomHints } from '@/lib/providers/meet/read-dom-hints';
 import { readMeetMicMuted } from '@/lib/providers/meet/read-meet-mic-muted';
 import { readMeetParticipantCount } from '@/lib/providers/meet/read-meet-participant-count';
 import { readMeetPresence } from '@/lib/providers/meet/read-meet-presence';
-import type { MeetingProvider } from '@/lib/providers/types';
+import type { MeetingPage, MeetingProvider } from '@/lib/providers/types';
 
 export interface MeetProviderDeps {
   /** A monotonic clock, in milliseconds. */
@@ -29,6 +29,13 @@ export interface MeetProviderDeps {
  */
 const BADGE_GRACE_MS = 10_000;
 
+/**
+ * Where Meet shows the call: the page, and the picture-in-picture window it moves the tiles into
+ * (its "Open picture-in-picture", and Chrome's automatic one when the person switches tabs).
+ */
+const callRoots = ({ document, pictureInPicture }: MeetingPage): ParentNode[] =>
+  pictureInPicture ? [document, pictureInPicture] : [document];
+
 export function createMeetProvider(deps: MeetProviderDeps): MeetingProvider {
   /** When the user was let into the call this provider sees, null while outside one. */
   let admittedAt: number | null = null;
@@ -41,9 +48,10 @@ export function createMeetProvider(deps: MeetProviderDeps): MeetingProvider {
 
   return {
     id: 'meet',
-    readMeeting({ location, document }) {
+    readMeeting(page) {
+      const { location, document } = page;
       const meetingId = parseMeetingCode(location.pathname);
-      const { admitted } = readDomHints(document);
+      const { admitted } = readDomHints(callRoots(page));
       admittedAt = admitted ? (admittedAt ?? deps.now()) : null;
       // Remote audio tracks cannot tell: Meet connects its audio slots before anyone joins.
       return {
@@ -56,10 +64,11 @@ export function createMeetProvider(deps: MeetProviderDeps): MeetingProvider {
     },
     readMicMuted: readMeetMicMuted,
     findTiles: findMeetTiles,
-    readPresence({ location, document }) {
+    readPresence(page) {
+      const roots = callRoots(page);
       const inCall =
-        parseMeetingCode(location.pathname) !== null && readDomHints(document).admitted;
-      return inCall ? readMeetPresence(document, readMeetParticipantCount(document)) : null;
+        parseMeetingCode(page.location.pathname) !== null && readDomHints(roots).admitted;
+      return inCall ? readMeetPresence(roots, readMeetParticipantCount(page.document)) : null;
     },
     // The people badge counts everyone and the self view marks the user; no list of everyone, and
     // no marker of a presentation has been verified.

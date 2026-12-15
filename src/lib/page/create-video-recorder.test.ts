@@ -40,22 +40,23 @@ function setup(
   vi.stubGlobal('OffscreenCanvas', createFakeOffscreenCanvas());
   registerFakeMediabunnyEncoders();
   const fake = createFakeCanvas();
-  const tile = createFakeVideoTile(document, {
+  // The page's own document: the recorder trusts frame callbacks only for videos in it.
+  const page = document.implementation.createHTMLDocument('');
+  const tile = createFakeVideoTile(page, {
     participantId: 'p1',
     name: 'Ana',
     frameCallbacks: options.frameCallbacks ?? false,
   });
-  document.body.replaceChildren(tile.container);
+  page.body.replaceChildren(tile.container);
+  // The recorder's canvas.
+  Object.defineProperty(page, 'createElement', { value: () => fake.canvas });
   const chunks: EncodedChunk[] = [];
   const errors: Error[] = [];
   const logs: string[] = [];
   const context = createFakeAudioContext({ worklet: true });
   // Built from `any` on purpose: a double only has the members the code under test touches.
   const win: Window & typeof globalThis = Object.assign(Object.create(null), {
-    document: {
-      createElement: () => fake.canvas,
-      querySelectorAll: document.querySelectorAll.bind(document),
-    },
+    document: page,
     innerWidth: 1000,
     innerHeight: 600,
     performance: { now: () => Date.now() },
@@ -85,7 +86,10 @@ function setup(
     win,
     plan,
     context,
-    findTiles: options.findTiles ?? (() => findMeetTiles(document)),
+    findTiles: () => ({
+      tiles: (options.findTiles ?? (() => findMeetTiles(page)))(),
+      viewport: { width: win.innerWidth, height: win.innerHeight },
+    }),
     onChunk: (c) => chunks.push(c),
     onError: (e) => errors.push(e),
     ...(options.withLog === false ? {} : { onLog: (m: string) => logs.push(m) }),

@@ -47,6 +47,12 @@ export interface ProviderContractOptions {
      * gives each element it mounts.
      */
     call: (spec: CallSpec) => MeetingLocation;
+    /**
+     * Admitted and in the call, which the page shows in a picture-in-picture window it opened
+     * (Chrome's Document Picture-in-Picture): the tiles in `pictureInPicture`, whatever the service
+     * leaves on the page in `document`. Only for a service seen doing it.
+     */
+    inPictureInPicture?: (pictureInPicture: Document) => MeetingLocation;
   };
   /** How many tiles the `inCall` page shows. */
   inCallTiles: number;
@@ -147,6 +153,34 @@ export function describeProviderContract(options: ProviderContractOptions): void
       expect(parsed?.protocol ?? 'https:').toBe('https:');
       expect(`${parsed?.search ?? ''}${parsed?.hash ?? ''}`).toBe('');
     });
+
+    it('reads the same call when the page has an empty picture-in-picture window open', () => {
+      clearDocument();
+      const location = pages.inCall();
+      const pictureInPicture = document.implementation.createHTMLDocument('');
+      const page = { location, document };
+      expect(createProvider().readMeeting({ ...page, pictureInPicture })).toEqual(
+        createProvider().readMeeting(page),
+      );
+      expect(createProvider().readPresence({ ...page, pictureInPicture })).toEqual(
+        createProvider().readPresence(page),
+      );
+    });
+
+    it.runIf(pages.inPictureInPicture)(
+      'reads the call admitted, and finds its tiles, in the picture-in-picture window',
+      () => {
+        clearDocument();
+        const pictureInPicture = document.implementation.createHTMLDocument('');
+        const location = (pages.inPictureInPicture ?? pages.inCall)(pictureInPicture);
+        const provider = createProvider();
+        const page = { location, document, pictureInPicture };
+        expect(provider.readMeeting(page)).toMatchObject({ admitted: true });
+        expect(provider.readMeeting(page).meetingId).toEqual(expect.any(String));
+        expect(provider.findTiles(pictureInPicture).length).toBeGreaterThan(0);
+        expect(provider.readPresence(page)).not.toBeNull();
+      },
+    );
 
     it('never throws, whatever the page looks like', () => {
       clearDocument();

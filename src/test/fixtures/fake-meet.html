@@ -43,6 +43,7 @@
       <button id="share-screen" type="button">Share my screen</button>
     </p>
     <div id="stage"></div>
+    <p id="pip-notice" hidden>Your call is in another window</p>
     <p id="controls" hidden>
       <button id="mic-button" type="button" data-is-muted="false"><i class="google-symbols">mic</i></button>
       <button id="camera-button" type="button" data-is-muted="false"><i class="google-symbols">videocam</i></button>
@@ -80,6 +81,8 @@
       let others = 0;
       /** The remote camera, shown once someone is in the call to show it. */
       let remoteVideo = null;
+      /** Where the tiles are while the call is in a picture-in-picture window (`openPictureInPicture`). */
+      let pipStage = null;
 
       /**
        * Meet draws its people badge after the call screen: none at first, then 0, then the count,
@@ -143,7 +146,7 @@
           icon.textContent = 'frame_person';
           tile.append(icon);
         }
-        stage.append(tile);
+        (pipStage ?? stage).append(tile);
         return tile;
       }
 
@@ -424,6 +427,36 @@
         log('mic test: second microphone stopped');
       }
 
+      // ── picture-in-picture ──────────────────────────────────────────────────────────────────
+      // Meet's "Open picture-in-picture" in Chrome (and Chrome's automatic one when the person
+      // switches tabs, seen 2026-12-12): the call's tiles move into a Document Picture-in-Picture
+      // window, with a second set of call controls; the page keeps its own controls and the people
+      // badge and says the call is in another window. Closing the window brings the tiles back.
+      // Firefox has no such window. Tiles added while it is open go into it (`pipStage`).
+      async function openPictureInPicture() {
+        if (!window.documentPictureInPicture) throw new Error('this browser has no Document Picture-in-Picture');
+        const pip = await window.documentPictureInPicture.requestWindow({ width: 800, height: 600 });
+        const style = pip.document.createElement('style');
+        style.textContent = document.querySelector('style').textContent;
+        const ending = pip.document.createElement('i');
+        ending.className = 'google-symbols';
+        ending.textContent = 'call_end';
+        pipStage = pip.document.createElement('div');
+        pipStage.id = 'stage';
+        pip.document.body.append(style, pipStage, ending);
+        pipStage.append(...stage.children);
+        for (const video of pipStage.querySelectorAll('video')) video.play().catch(() => {});
+        document.getElementById('pip-notice').hidden = false;
+        pip.addEventListener('pagehide', () => {
+          stage.append(...pipStage.children);
+          for (const video of stage.querySelectorAll('video')) video.play().catch(() => {});
+          pipStage = null;
+          document.getElementById('pip-notice').hidden = true;
+          log('picture-in-picture closed: the tiles are back');
+        });
+        log('picture-in-picture opened: the tiles moved there');
+      }
+
       document.getElementById('start').addEventListener('click', () => start().catch((e) => log('start failed', e.message)));
       document.getElementById('hangup').addEventListener('click', hangup);
       document.getElementById('mute').addEventListener('click', () => setMuted(!state.muted));
@@ -468,7 +501,10 @@
           cameraOn = false;
         },
         fillSlots: () => postToPeer({ type: 'fill' }),
-        tileCount: () => stage.querySelectorAll('[data-tile-media-id] video').length,
+        tileCount: () => [stage, pipStage].reduce((count, on) => count + (on?.querySelectorAll('[data-tile-media-id] video').length ?? 0), 0),
+        openPictureInPicture,
+        closePictureInPicture: () => window.documentPictureInPicture?.window?.close(),
+        pictureInPictureOpen: () => pipStage !== null,
         /** Runs a background diagnostic through the extension's e2e debug bridge. */
         probe: (name) =>
           new Promise((resolve) => {

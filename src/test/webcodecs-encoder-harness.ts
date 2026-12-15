@@ -59,9 +59,8 @@ export function setup(
   const real = createTileCompositor({
     createCanvas: () => canvas.canvas,
     size: { width: plan.width, height: plan.height },
-    viewport: () => ({ width: 100, height: 100 }),
     labels: false,
-    findTiles: () => [],
+    findTiles: () => ({ tiles: [], viewport: { width: 100, height: 100 } }),
     layout: () => [],
     // A changing signature makes every tick draw; a constant one only draws on heartbeat.
     signature: () => (options.drawEvery === false ? 'static' : `f${frame++}`),

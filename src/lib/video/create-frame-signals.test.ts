@@ -24,6 +24,11 @@ function fakeVideo() {
   };
 }
 
+/** Another window's document, as a picture-in-picture window has. */
+function otherDocument(): Document {
+  return document.implementation.createHTMLDocument('');
+}
+
 function tile(source: VideoTile['source'], frameKey = Math.random()): VideoTile {
   return {
     id: 't',
@@ -47,6 +52,7 @@ function setup() {
       return frames.length;
     },
     now: () => time,
+    document,
   });
   return {
     signals,
@@ -119,6 +125,68 @@ describe('createFrameSignals', () => {
       paint();
       expect(signals.keys()(tile(camera.video, i))).toBe(i);
     }
+  });
+
+  // Meet moves its tiles into a picture-in-picture window and back. Chrome runs a callback armed in
+  // that window only while the window lives, and the element's later ones never once it closed
+  // with one pending, so a tile keyed by its frame count would count as still for good.
+  describe('a video in another window', () => {
+    it('is keyed by the provider key and gets no callback there', () => {
+      const { signals, paint } = setup();
+      const camera = fakeVideo();
+      otherDocument().body.append(camera.video);
+      signals.keys();
+      paint();
+      expect(signals.keys()(tile(camera.video, 5))).toBe(5);
+      expect(camera.armed()).toBe(0);
+    });
+
+    it('gets its callback once back in the page, and is keyed by its frame count again', () => {
+      const { signals, paint, advance } = setup();
+      const camera = fakeVideo();
+      otherDocument().body.append(camera.video);
+      signals.keys();
+      paint();
+      signals.keys()(tile(camera.video, 5));
+      document.body.append(camera.video);
+      const back = signals.keys()(tile(camera.video, 6));
+      expect(camera.armed()).toBe(1);
+      advance(66);
+      paint();
+      expect(signals.keys()(tile(camera.video, 7))).toBe(back);
+      camera.video.remove();
+    });
+
+    it('that left the page with its callback pending counts as changing until that callback runs', () => {
+      const { signals, paint, advance } = setup();
+      const camera = fakeVideo();
+      /** The next tick of a painting page. */
+      const tick = (frameKey: number) => {
+        advance(66);
+        paint();
+        return signals.keys()(tile(camera.video, frameKey));
+      };
+      document.body.append(camera.video);
+      signals.keys();
+      paint();
+      const still = tick(1);
+      expect(tick(2)).toBe(still);
+      expect(camera.armed()).toBe(1);
+      otherDocument().body.append(camera.video);
+      expect(tick(3)).toBe(3);
+      document.body.append(camera.video);
+      // The callback may never run: the window it was scheduled in is gone.
+      expect(tick(4)).toBe(4);
+      expect(tick(5)).toBe(5);
+      expect(camera.armed()).toBe(1);
+      camera.newFrame();
+      tick(6);
+      tick(7);
+      const counted = tick(8);
+      expect(counted).not.toBe(still);
+      expect(tick(9)).toBe(counted);
+      camera.video.remove();
+    });
   });
 
   it('asks for one animation frame at a time', () => {

@@ -39,9 +39,32 @@ export interface MeetingLocation {
   hash: string;
 }
 
+/** A window that can show the call, as the recorder reads it: its document and its viewport. */
+export interface CallWindow {
+  document: Document;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+/**
+ * The meeting page's window, with Chrome's Document Picture-in-Picture: `documentPictureInPicture`
+ * (not in TypeScript's DOM types; Firefox has none) names the picture-in-picture window the page
+ * has open, null when none is. A service can show its call there (`MeetingPage.pictureInPicture`).
+ */
+export interface MeetingWindow extends CallWindow {
+  documentPictureInPicture?: { window: CallWindow | null };
+}
+
 export interface MeetingPage {
   location: MeetingLocation;
   document: Document;
+  /**
+   * The document of the picture-in-picture window the page has open (Chrome's Document
+   * Picture-in-Picture; absent when none is, and in Firefox, which has no such window). A service
+   * can show its call there: Meet moves its tiles into it and leaves its call controls and people
+   * badge on the page.
+   */
+  pictureInPicture?: Document;
 }
 
 /** What a provider can tell about the meeting by looking at the page. Cheap: read every second. */
