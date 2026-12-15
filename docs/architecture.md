@@ -439,6 +439,13 @@ These rules exist because breaking each one lost a recording once:
   posts when the tab closes; the browser still reports the closed tab (`tabs.onRemoved`), and the
   background then ends the recording itself, once it has handled the messages the tab sent before
   (`src/lib/background/create-lost-tabs.ts`).
+- **A page restored with Back connects again.** Chrome keeps a page with open extension
+  connections in its back/forward cache and closes them on the way in, telling only the
+  background. On the page's side the bridge's connection still takes messages, without an error,
+  and nothing answers them. So the bridge connects again when the page comes back from the cache
+  (`pageshow` with `persisted`), and the sends that were waiting go again on the new connection.
+  Meet, Zoom and Teams send their pages `no-store`, which keeps them out of the cache today; the
+  test server lets a fake page in when it is asked for with `?cacheable`.
 - **Meeting events never hold a recording up.** The page sends events only to a bridge whose
   configuration says it takes them (`eventsProtocol`): an older bridge answers no message it does
   not know, and the page would send to it forever. The bridge answers a batch it cannot read
