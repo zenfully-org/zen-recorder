@@ -99,7 +99,7 @@ export async function scenarioExtensionTurnedOffAndOn({ target }: ScenarioContex
   const url = meetingUrl(target);
   const browser = await launch();
   try {
-    const id = extensionId(await browser.installExtension(EXTENSION_DIR));
+    const id = extensionId((await browser.installExtension(EXTENSION_DIR)).id);
     await waitForExtensionReady(browser, url);
     const before = new Set(await listWebm());
     const page = await openMeeting(browser, url);
