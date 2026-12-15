@@ -1,4 +1,5 @@
 import type { ProcessorTime } from '@/lib/page/create-audio-tap';
+import type { AudioOutput } from '@/lib/page/mixer-context-options';
 
 /**
  * What the recorder does differently in each browser it is built for. The code is one: WXT builds
@@ -73,6 +74,14 @@ export interface Platform {
    * setting does: Chrome gives every secure page WebCodecs.
    */
   webCodecsHiddenBy: 'resistFingerprinting' | null;
+  /**
+   * Whether the recorder's audio contexts open an output device (`mixerContextOptions`). They
+   * play nothing, but Firefox runs a graph only where it can open one. Chrome closes the output
+   * device of a tab muted for over 5 s and opens it again at the unmute, and a context with a
+   * device stood still meanwhile, about a second the recording kept as silence: there they open
+   * none.
+   */
+  audioOutput: AudioOutput;
 }
 
 /**
@@ -101,6 +110,7 @@ const PLATFORMS: Record<string, Platform> = {
     processorTime: 'input-end',
     storedChunks: 'blobs',
     webCodecsHiddenBy: 'resistFingerprinting',
+    audioOutput: 'device',
   },
   chrome: {
     portMessages: 'json',
@@ -114,6 +124,7 @@ const PLATFORMS: Record<string, Platform> = {
     processorTime: 'buffer-after-dispatch',
     storedChunks: 'bytes',
     webCodecsHiddenBy: null,
+    audioOutput: 'none',
   },
 };
 

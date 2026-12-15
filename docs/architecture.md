@@ -67,6 +67,7 @@ gets each difference as an option or a dependency and never reads the browser's 
 | Object URLs for downloads | the background makes them | a service worker has no `URL.createObjectURL`: an offscreen document makes them (`createOffscreenObjectUrls`, `serveObjectUrls`) |
 | The port the bridge hands the page | in a `CustomEvent`'s `detail` (pages recorded by older releases read it there) | in a `MessageEvent`'s `ports`: Chrome carries no port from the content script's world in a `detail` |
 | Remote audio in Web Audio | a track plays into the mixer as it is | a remote WebRTC track is silent in Web Audio unless an element plays it too: each mixed track plays on a muted `<audio>` element |
+| The recorder's audio contexts (the mixer's and the warm-up's) | they open an output device, which they play nothing to: Firefox runs a graph only where it can open one | they open none (`sinkId: { type: 'none' }`): Chrome closes the output device of a tab muted for over 5 s and opens it again at the unmute, and a context with a device stood still meanwhile, about a second the file kept as silence |
 | The audio tap's module | a `moz-extension:` URL | a `chrome-extension:` URL |
 | Whether an audio context may start | `navigator.getAutoplayPolicy` | no such API: the page's user activation decides |
 | The remux (Mediabunny) | loaded when a recording is saved | bundled with the background: a service worker cannot `import()`; `load-remux.chrome.ts` is the twin Chrome's build takes |

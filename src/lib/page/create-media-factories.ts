@@ -14,6 +14,7 @@ import {
 } from './create-media-recorder-encoder';
 import { createMixer, type Mixer, type MixerSink } from './create-mixer';
 import { createVideoRecorder, type VideoRecorder } from './create-video-recorder';
+import type { AudioOutput } from './mixer-context-options';
 
 export interface EncoderCallbacks {
   onChunk: (chunk: EncodedChunk) => void;
@@ -51,6 +52,8 @@ export interface MediaFactoryDeps {
   chunkPayload?: ChunkPayload;
   /** A muted element per mixed track, where the browser needs one (`MixerOptions.createSink`). */
   createSink?: () => MixerSink;
+  /** Whether the mixer's context opens an output device (`Platform.audioOutput`). */
+  audioOutput?: AudioOutput;
   /** The colour space the browser converts a canvas frame with (`Platform.canvasColour`). */
   canvasColour?: VideoColorSpaceInit;
 }
@@ -74,7 +77,11 @@ export function createMediaFactories(deps: MediaFactoryDeps) {
         })),
     makeMixer:
       deps.createMixer ??
-      (() => createMixer(win.document, deps.createSink ? { createSink: deps.createSink } : {})),
+      (() =>
+        createMixer(win.document, {
+          ...(deps.createSink ? { createSink: deps.createSink } : {}),
+          ...(deps.audioOutput ? { output: deps.audioOutput } : {}),
+        })),
     makeVideoRecorder: (input: VideoRecorderInput) =>
       makeVideoRecorder({ ...payload, ...colour, ...input }),
   };

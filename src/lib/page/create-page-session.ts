@@ -529,7 +529,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
    * a meeting, again on every tick and when the page opens a microphone, the moments the browser
    * may start allowing it.
    */
-  const warmup = createPageWarmup({ win, createWarmContext: deps.createWarmContext, log });
+  const warmup = createPageWarmup({ ...deps, log });
 
   /** The microphone the page uses changed (opened, stopped, an older one again): follow it. */
   const mics = createMicWatcher({

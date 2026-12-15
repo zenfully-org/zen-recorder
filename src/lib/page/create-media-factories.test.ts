@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VideoPlan } from '@/lib/video/pick-video-plan';
+import { createFakeAudioContext } from '@/test/fakes/create-fake-audio-context';
 import { createFakeMediaRecorder } from '@/test/fakes/create-fake-media-recorder';
 import { createMediaFactories, type VideoRecorderInput } from './create-media-factories';
 import type { EncodedChunk, Encoder } from './create-media-recorder-encoder';
@@ -48,6 +49,20 @@ describe('createMediaFactories', () => {
     expect(given?.payload).toBe('bytes');
     expect(given?.canvasColour).toEqual({ matrix: 'smpte170m' });
     expect(given?.plan).toBe(input.plan);
+  });
+
+  it.each([
+    { output: undefined, extra: {} },
+    { output: 'none' as const, extra: { sinkId: { type: 'none' } } },
+  ])("makes the mixer on the page's window, output $output", ({ output, extra }) => {
+    const audio = createFakeAudioContext();
+    const win = Object.assign(Object.create(null), {
+      document: { defaultView: { AudioContext: audio.Constructor } },
+    });
+    createMediaFactories({ win, ...(output ? { audioOutput: output } : {}) }).makeMixer();
+    expect(audio.constructedWith).toEqual([
+      { sampleRate: 48_000, latencyHint: 'playback', ...extra },
+    ]);
   });
 
   it.each([

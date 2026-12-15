@@ -185,6 +185,9 @@ The button opens the popup:
 
 - The recording holds everyone's audio and your microphone.
 - Muting in the meeting mutes your microphone in the recording too, on every service.
+- Muting the meeting's tab in the browser (its speaker icon, "Mute site" or "Mute tab") silences
+  what you hear, never the recording: everyone's audio and your microphone are recorded
+  throughout.
 - The recording follows the microphone the meeting has open: switching devices or running the
   service's microphone test keeps your voice in it.
 - Audio and video stay in step for the whole call: the file follows the clock of the audio it

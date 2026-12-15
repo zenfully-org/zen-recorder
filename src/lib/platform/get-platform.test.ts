@@ -26,6 +26,8 @@ describe('getPlatform', () => {
       storedChunks: 'blobs',
       // Its fingerprinting protection hides WebCodecs from pages: the Options page says so.
       webCodecsHiddenBy: 'resistFingerprinting',
+      // It runs an audio graph only where it can open an output device.
+      audioOutput: 'device',
     });
   });
 
@@ -45,6 +47,8 @@ describe('getPlatform', () => {
       storedChunks: 'bytes',
       // No setting of Chrome's hides WebCodecs from a secure page.
       webCodecsHiddenBy: null,
+      // A context with a device stands still for a second when its muted tab is unmuted.
+      audioOutput: 'none',
     });
   });
 
