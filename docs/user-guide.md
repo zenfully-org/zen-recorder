@@ -213,12 +213,13 @@ and the popup lists it. **Settings → Files** changes the subfolder and the fil
   at a time, so recordings that end together are all kept.
 - A name keeps the title's letters and emoji but drops what the browser does not allow in a file
   name (invisible marks such as right-to-left marks or the joiner inside some emoji, control
-  characters, Unicode noncharacters), and stops at 80 characters. If the browser still refuses a
-  name, the recording is saved as `YYYY-MM-DD_HH-mm_recording.webm`, and Diagnostics say why.
-- A subfolder name that ends in `.lnk`, `.local`, `.url`, `.scf`, `.desktop` or a `.{…}` extension
-  gets an `_` for its last dot (`meetings.local` becomes `meetings_local`), and a `~` at either end
-  of it goes (`~/Recordings` becomes `Recordings`): the browsers do not accept such a folder name.
-  The subfolder is always inside the browser's download folder, never in your home folder.
+  characters, Unicode noncharacters, and a `~`, space or dot at either end), and stops at 80
+  characters. If the browser still refuses a name, the recording is saved as
+  `YYYY-MM-DD_HH-mm_recording.webm`, and Diagnostics say why.
+- The subfolder is cleaned the same way, so `~/Recordings` becomes `Recordings`, always inside the
+  browser's download folder, never in your home folder. A subfolder name that ends in `.lnk`,
+  `.local`, `.url`, `.scf`, `.desktop` or a `.{…}` extension gets an `_` for its last dot
+  (`meetings.local` becomes `meetings_local`): the browsers do not accept such a folder name.
 - A recording stopped before anything was recorded (Record and Stop at once) leaves no file. The
   popup lists it as failed with "nothing was recorded" and offers only **Remove** (a retry could
   only refuse again), and Diagnostics say so too.

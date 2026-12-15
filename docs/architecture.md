@@ -482,11 +482,11 @@ When a recording ends, `finalizeRecording`:
    each has a sample, and at the Stop the tracks that have one (a Stop within the first second, or
    a browser that runs no audio);
 3. builds the file name from the template, keeping only characters both browsers accept in a
-   name; a subfolder whose name ends in `.lnk`, `.local`, `.url`, `.scf` or `.desktop` gets `_`
-   for its last dot, because Firefox would add `.download` to it and then refuse the path, and so
-   does one whose extension is a class id (`.{…}`), which Chrome refuses; a `~` at either end of
-   the subfolder goes, since Chrome refuses a folder that starts or ends with one and Firefox
-   takes a path that starts with one for an absolute path;
+   name, without a `~` at either end (Chrome refuses a name that starts or ends with one, and
+   Firefox takes a path that starts with one for an absolute path); a subfolder whose name ends in
+   `.lnk`, `.local`, `.url`, `.scf` or `.desktop` gets `_` for its last dot, because Firefox would
+   add `.download` to it and then refuse the path, and so does one whose extension is a class id
+   (`.{…}`), which Chrome refuses;
 4. saves it with `downloads.download` through the save queue, and waits until the download has
    settled;
 5. deletes the chunks and marks the recording saved, with the file's absolute path.

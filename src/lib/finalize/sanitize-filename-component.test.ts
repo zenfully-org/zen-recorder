@@ -5,6 +5,10 @@ describe('sanitizeFilenameComponent', () => {
   it.each([
     ['Weekly sync: Q3/Q4 plan?', 'Weekly sync Q3 Q4 plan'],
     ['...hidden...', 'hidden'],
+    // Chrome refuses a name that starts or ends with a tilde.
+    ['~draft~', 'draft'],
+    ['~ . ~notes', 'notes'],
+    ['~', 'recording'],
     ['. .hidden. .', 'hidden'],
     ['   ', 'recording'],
     ['tab\there <> "quoted" | pipe * star', 'tab here quoted pipe star'],
