@@ -21,8 +21,10 @@ const FIXTURE_MATCHES = ['http://localhost/*', 'http://127.0.0.1/*'];
 /**
  * `ZEN_RECORDER_CHANNEL=self` builds the self-distributed XPI, which the release workflow signs on
  * addons.mozilla.org's unlisted channel and attaches to a GitHub Release; only that build names
- * the update manifest. A listed release is the build without it. `wxt zip` builds again before it
- * zips, so the variable must be set for `pnpm zip` too.
+ * the update manifest. A listed release is the build without it. `ZEN_RECORDER_CHANNEL=store`
+ * builds Chrome's for the Chrome Web Store, without the key the GitHub Release's zip has
+ * (`getBrowserManifest`). `wxt zip` builds again before it zips, so the variable must be set for
+ * `pnpm zip` and `pnpm zip:chrome` too.
  */
 const CHANNEL = process.env['ZEN_RECORDER_CHANNEL'];
 

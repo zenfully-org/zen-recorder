@@ -2,8 +2,9 @@
 /**
  * The manifest keys only one browser reads. Firefox gets its add-on settings and the auto-grant of
  * host permissions for temporary installs; Chrome gets the public key that fixes its extension id
- * and the permission for the offscreen document its service worker makes object URLs in. Each
- * build carries none of the other's keys: Chrome warns about every key it does not know.
+ * (except in the Chrome Web Store's build) and the permission for the offscreen document its
+ * service worker makes object URLs in. Each build carries none of the other's keys: Chrome warns
+ * about every key it does not know.
  */
 import { createHash } from 'node:crypto';
 import { getGeckoSettings } from '../release/get-gecko-settings';
@@ -39,6 +40,23 @@ describe('getBrowserManifest', () => {
   // unlisted release sets the channel for the whole rebuild from the sources zip.
   it('ignores the release channel on Chrome: only the Firefox build names an update manifest', () => {
     expect(getBrowserManifest('chrome', 'self')).toEqual(getBrowserManifest('chrome', undefined));
+    expect(getBrowserManifest('chrome', '')).toEqual(getBrowserManifest('chrome', undefined));
+  });
+
+  // The Chrome Web Store refuses a new item whose manifest has a key ("key field is not allowed in
+  // manifest") and gives it an id of its own: its build is the same with no key.
+  it('gives the Chrome Web Store build no key, and everything else the same', () => {
+    const github = getBrowserManifest('chrome', undefined);
+    const store = getBrowserManifest('chrome', 'store');
+
+    expect(store.permissions).toEqual(github.permissions);
+    expect(store.fields).toEqual({ minimum_chrome_version: '147' });
+  });
+
+  it('refuses a Chrome channel it does not know, rather than send the store a build with a key', () => {
+    expect(() => getBrowserManifest('chrome', 'stor')).toThrow(
+      'ZEN_RECORDER_CHANNEL must be "store", "self" or unset for Chrome, not "stor"',
+    );
   });
 });
 

@@ -20,13 +20,34 @@ export interface BrowserManifest {
   /** Manifest keys only this browser reads. */
   fields:
     | { browser_specific_settings: { gecko: GeckoSettings }; granted_host_permissions: true }
-    | { key: string; minimum_chrome_version: string };
+    | { key?: string; minimum_chrome_version: string };
 }
 
 /**
- * The manifest keys of the build for `browser` (WXT's target), with the release channel the
- * Firefox build reads from `ZEN_RECORDER_CHANNEL` (the Chrome build has no update manifest to name).
- * An unknown browser throws: its build would otherwise ship without the keys it needs.
+ * The Chrome build's manifest keys for a release channel. Unset (or the Firefox build's `self`,
+ * which the release sets for a whole rebuild) is the zip of the GitHub Release, with the key.
+ * `store` is the Chrome Web Store's build: the store refuses a new item whose manifest has a key
+ * and gives the item an id of its own, so it has none. An unknown channel throws: a typo would
+ * otherwise send the store a build it refuses.
+ */
+function chromeFields(channel: string | undefined): {
+  key?: string;
+  minimum_chrome_version: string;
+} {
+  if (channel === 'store') return { minimum_chrome_version: MINIMUM_CHROME_VERSION };
+  if (channel === undefined || channel === '' || channel === 'self') {
+    return { key: CHROME_KEY, minimum_chrome_version: MINIMUM_CHROME_VERSION };
+  }
+  throw new Error(
+    `ZEN_RECORDER_CHANNEL must be "store", "self" or unset for Chrome, not ${JSON.stringify(channel)}`,
+  );
+}
+
+/**
+ * The manifest keys of the build for `browser` (WXT's target), with the release channel read from
+ * `ZEN_RECORDER_CHANNEL`: Firefox's names its update manifest, Chrome's whether the build is the
+ * Chrome Web Store's. An unknown browser throws: its build would otherwise ship without the keys
+ * it needs.
  */
 export function getBrowserManifest(browser: string, channel: string | undefined): BrowserManifest {
   if (browser === 'firefox') {
@@ -40,13 +61,11 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
     };
   }
   if (browser === 'chrome') {
-    // The channel names Firefox's update manifest; Chrome updates an unpacked extension only when
-    // its folder changes, so its build ignores it.
     return {
       // The service worker has no URL.createObjectURL; an offscreen document makes the object URLs
       // the downloads API saves files from.
       permissions: ['offscreen'],
-      fields: { key: CHROME_KEY, minimum_chrome_version: MINIMUM_CHROME_VERSION },
+      fields: chromeFields(channel),
     };
   }
   throw new Error(`no manifest keys for the browser ${JSON.stringify(browser)}`);
