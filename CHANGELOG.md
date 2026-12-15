@@ -12,6 +12,15 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.2 - 2026-12-15
+
+### Fixed
+
+- In Chrome, the sound of a tab you present ("Also share tab audio") on Google Meet, Zoom or
+  Microsoft Teams is in the recording while you present, as the others hear it. Before, the recording
+  had everyone's audio and your microphone but not the sound you presented. The sound of a whole
+  screen or a window stays out, since it holds the meeting's own sound, and Diagnostics say so (#365)
+
 ## 0.6.1 - 2026-12-15
 
 ### Fixed
