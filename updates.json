@@ -91,6 +91,16 @@
               "strict_min_version": "140.0"
             }
           }
+        },
+        {
+          "version": "0.6.1",
+          "update_link": "https://github.com/zenfully-org/zen-recorder/releases/download/v0.6.1/zen-recorder-0.6.1.xpi",
+          "update_hash": "sha256:996009dbc0e1886951b06d64e22699825e34a3299202dba4595a1c4f9736686f",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
         }
       ]
     }
