@@ -249,6 +249,7 @@ export function setupPageSession(options: SessionOptions = {}) {
   const warmContexts: FakeAudioContext[] = [];
   /** Where the page's screen-share hook reports a screen the browser gave the page. */
   let reportScreen: ((screen: MediaStreamTrack) => void) | null = null;
+  let reportAudio: ((audio: MediaStreamTrack, surface: string | undefined) => void) | null = null;
   const deps: PageSessionDeps = {
     win,
     messenger: createPageMessenger(win),
@@ -259,10 +260,12 @@ export function setupPageSession(options: SessionOptions = {}) {
       search: '',
       hash: '',
     }),
-    installDisplayMediaHook: (onScreen) => {
+    installDisplayMediaHook: (onScreen, onAudio) => {
       reportScreen = onScreen;
+      reportAudio = onAudio;
       return () => {
         reportScreen = null;
+        reportAudio = null;
       };
     },
     ...video.deps,
@@ -333,6 +336,13 @@ export function setupPageSession(options: SessionOptions = {}) {
     reportScreen?.(screen);
     return screen;
   };
+  /** The user shares `surface` (`browser` for a tab) with its sound, as Chrome offers. */
+  const shareWithSound = (surface: string) => {
+    const screen = shareScreen();
+    const sound = createFakeMediaStreamTrack({ kind: 'audio', label: 'shared audio' });
+    reportAudio?.(sound, surface);
+    return { screen, sound };
+  };
   const { bridge } = listened;
   // Fake-window delivery runs on timers, so a request must be flushed to resolve under fake timers.
   const fromBridge = async <K extends 'bridge:command' | 'bridge:configure'>(
@@ -356,6 +366,7 @@ export function setupPageSession(options: SessionOptions = {}) {
     instance,
     acquireMic,
     shareScreen,
+    shareWithSound,
     fromBridge,
     videoRecorders: video.videoRecorders,
     tileFinders: video.tileFinders,

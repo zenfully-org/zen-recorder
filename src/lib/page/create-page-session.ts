@@ -5,6 +5,7 @@
  * script. Everything service-specific comes from `deps.provider`.
  */
 import { adaptVideoRate } from '@/lib/page/adapt-video-rate';
+import { attachMicMirror } from '@/lib/page/attach-mic-mirror';
 import { audioOnlyReasonOf } from '@/lib/page/audio-only-reason-of';
 import { createAudioStartWatch } from '@/lib/page/create-audio-start-watch';
 import type { WarmContext } from '@/lib/page/create-audio-warmup';
@@ -22,7 +23,7 @@ import {
 } from '@/lib/page/create-media-factories';
 import type { Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createMeetingReports } from '@/lib/page/create-meeting-reports';
-import { createMicMirror, type MicMirror } from '@/lib/page/create-mic-mirror';
+import type { MicMirror } from '@/lib/page/create-mic-mirror';
 import { createMicWatcher } from '@/lib/page/create-mic-watcher';
 import type { Mixer } from '@/lib/page/create-mixer';
 import { createOwnShares } from '@/lib/page/create-own-shares';
@@ -93,9 +94,13 @@ export interface PageSessionDeps extends MediaFactoryDeps {
   readLocation: () => MeetingLocation;
   /**
    * Installs the page's screen-share hook (`installDisplayMediaHook`), reporting each screen a
-   * share starts with; returns its uninstall, null where the page cannot share.
+   * share starts with, and its sound with the surface shared; returns its uninstall, null where
+   * the page cannot share.
    */
-  installDisplayMediaHook?: (onScreen: (screen: MediaStreamTrack) => void) => (() => void) | null;
+  installDisplayMediaHook?: (
+    onScreen: (screen: MediaStreamTrack) => void,
+    onAudio: (audio: MediaStreamTrack, surface: string | undefined) => void,
+  ) => (() => void) | null;
   /** The context that keeps the page's audio graph running for the mixer (`createAudioWarmup`). */
   createWarmContext?: () => WarmContext;
   probeVideo?: ProbeVideo;
@@ -166,7 +171,6 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   const cleanups: (() => void)[] = [];
 
   const notes = createPageNotes(deps);
-  const lifecycleConfig = () => pageLifecycleConfig(config);
 
   const log = (level: 'info' | 'warn' | 'error', message: string): void =>
     messenger.notify('page:log', { level, message });
@@ -176,7 +180,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   /** Nothing records in a tab the recorder came to after the page opened its call. */
   const lateStart = createLateStart(deps.startedLate === true, log);
   const buildSnapshot = (): TabSnapshot => ({
-    ...lifecycleSnapshot(lifecycle.state(), lifecycleConfig()),
+    ...lifecycleSnapshot(lifecycle.state(), pageLifecycleConfig(config)),
     provider: provider.id,
     meetingCode: meeting.meetingId,
     title: meeting.title,
@@ -207,23 +211,8 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   /** Whether WebCodecs can encode the video the settings ask for, asked once per configuration. */
   const videoProbe = createVideoProbe({ win, probeVideo: deps.probeVideo, log });
 
-  const attachMic = (recording: ActiveRecording, track: MediaStreamTrack): void => {
-    recording.micMirror?.dispose();
-    const readMicMuted = provider.readMicMuted;
-    const mirror = createMicMirror(track, {
-      setInterval: (handler, ms) => win.setInterval(handler, ms),
-      clearInterval: (id) => win.clearInterval(id),
-      // A mirror is always disposed before it is replaced, so this can only refer to itself.
-      onEnded: () => {
-        recording.micMirror = null;
-      },
-      // Providers whose mute is not visible on the track read it from the page's own UI.
-      ...(readMicMuted ? { isMuted: () => readMicMuted(win.document) } : {}),
-      onChange: observe,
-    });
-    recording.micMirror = mirror;
-    recording.mixer.addTrack(mirror.clone);
-  };
+  /** The microphone's mirror follows the page's mute: providers whose mute the track hides read it. */
+  const micDeps = { win, readMicMuted: provider.readMicMuted, onChange: observe };
 
   const startRecording = (trigger: StartTrigger): void => {
     if (lifecycle.state()?.status === 'paused') {
@@ -315,9 +304,9 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
       micMirror: null,
     };
     active = recording;
-    for (const track of capture.remoteAudioTracks()) mixer.addTrack(track);
+    for (const track of callAudio()) mixer.addTrack(track);
     const mic = mics.current();
-    if (mic) attachMic(recording, mic);
+    if (mic) attachMicMirror(recording, mic, micDeps);
     mixer.context.addEventListener('statechange', () => mixer.resume());
 
     const { audioBitsPerSecond, timesliceMs } = config;
@@ -477,7 +466,12 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     }
   };
 
-  const lifecycle = createLifecycleDriver({ win, now, config: lifecycleConfig, apply });
+  const lifecycle = createLifecycleDriver({
+    win,
+    now,
+    config: () => pageLifecycleConfig(config),
+    apply,
+  });
 
   /** The reducer's view of the page: what the provider reads plus what the capture reports. */
   const readInputs = (): LifecycleInputs => ({
@@ -537,7 +531,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     clearInterval: (id) => win.clearInterval(id),
     onChange: (track) => {
       if (active) {
-        if (track) attachMic(active, track);
+        if (track) attachMicMirror(active, track, micDeps);
         else active.micMirror?.dispose();
         observe();
       }
@@ -557,7 +551,12 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
   /** Whether the tab is really visible, which the visibility spoof does not change. */
   const tab = createVisibilityWatch(win, observe);
   /** Whether the user shares a screen from the page: the browser's own word, at document_start. */
-  const ownShares = createOwnShares(deps.installDisplayMediaHook, observe);
+  const ownShares = createOwnShares(deps.installDisplayMediaHook, observe, {
+    mixer: () => active?.mixer,
+    log,
+  });
+  /** What a recording takes besides the microphone: the call, and the sound the user presents. */
+  const callAudio = () => [...capture.remoteAudioTracks(), ...ownShares.audioTracks()];
 
   // Hooks go in immediately: this runs at document_start, before the page's own scripts.
   const capture: MediaCapture = provider.installCapture(win, {

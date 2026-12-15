@@ -190,6 +190,10 @@ The button opens the popup:
   throughout.
 - The recording follows the microphone the meeting has open: switching devices or running the
   service's microphone test keeps your voice in it.
+- In Chrome, presenting a tab with its sound ("Also share tab audio") puts that sound in the
+  recording, as the others hear it, for as long as you present. The sound of a whole screen or a
+  window ("Also share system audio") is left out, since it holds the meeting's own sound, which
+  the recording already has: Diagnostics say so. Firefox shares no sound with a screen.
 - Audio and video stay in step for the whole call: the file follows the clock of the audio it
   records, and a busy tab that gets the audio late puts no gaps in it.
 - The first second or so of a recording can be silent while the browser starts the recorder's

@@ -28,6 +28,7 @@ describe('getPlatform', () => {
       webCodecsHiddenBy: 'resistFingerprinting',
       // It runs an audio graph only where it can open an output device.
       audioOutput: 'device',
+      shareSound: false,
     });
   });
 
@@ -49,6 +50,7 @@ describe('getPlatform', () => {
       webCodecsHiddenBy: null,
       // A context with a device stands still for a second when its muted tab is unmuted.
       audioOutput: 'none',
+      shareSound: true,
     });
   });
 

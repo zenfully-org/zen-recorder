@@ -5,6 +5,9 @@ import {
 } from '@/test/fakes/create-fake-media-stream-track';
 import { createOwnShares } from './create-own-shares';
 
+/** No recording runs, and no share has sound: these tests are about the screens. */
+const NO_RECORDING = { mixer: () => undefined, log: () => undefined };
+
 /** A page whose shares the test starts (`share`), and how often the session heard of a change. */
 function setup() {
   let onScreen: ((track: FakeMediaStreamTrack) => void) | null = null;
@@ -19,6 +22,7 @@ function setup() {
     () => {
       state.changes += 1;
     },
+    NO_RECORDING,
   );
   const share = () => {
     const screen = createFakeMediaStreamTrack({ kind: 'video', label: 'screen' });
@@ -67,9 +71,10 @@ describe('createOwnShares', () => {
     const shares = createOwnShares(
       () => null,
       () => undefined,
+      NO_RECORDING,
     );
     expect(shares.active()).toBeNull();
-    expect(createOwnShares(undefined, () => undefined).active()).toBeNull();
+    expect(createOwnShares(undefined, () => undefined, NO_RECORDING).active()).toBeNull();
   });
 
   it('stops watching once disposed', () => {
@@ -79,5 +84,6 @@ describe('createOwnShares', () => {
     screen.end();
     expect(state).toEqual({ changes: 1, uninstalled: 1 });
     expect(shares.active()).toBe(false);
+    expect(shares.audioTracks()).toEqual([]);
   });
 });

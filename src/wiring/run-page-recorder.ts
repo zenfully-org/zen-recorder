@@ -20,6 +20,7 @@ import { ownsPage } from '@/lib/providers/owns-page';
 import { toMeetingLocation } from '@/lib/providers/to-meeting-location';
 import type { MeetingProvider, ProviderDescriptor } from '@/lib/providers/types';
 import { exposePageSession } from '@/wiring/expose-page-session';
+import { playTone } from '@/wiring/play-tone';
 
 export interface PageRecorderOptions {
   descriptor: ProviderDescriptor;
@@ -54,6 +55,8 @@ export function runPageRecorder(options: PageRecorderOptions): void {
         createCanvas: () => window.document.createElement('canvas'),
         setInterval: (handler, ms) => window.setInterval(handler, ms),
         clearInterval: (id) => window.clearInterval(id),
+        // A shared tab's sound: a 660 Hz tone, apart from the fake microphone's and the call's.
+        createSound: platform.shareSound ? () => playTone(window, 660) : null,
       });
     }
     // Both now, at document_start, before any script of the page: the bridge offers the worklet
@@ -82,8 +85,9 @@ export function runPageRecorder(options: PageRecorderOptions): void {
       provider,
       readLocation,
       // After the test builds' stand-in screen, which it then wraps like the browser's own.
-      installDisplayMediaHook: (onScreen) =>
-        installDisplayMediaHook(window.navigator.mediaDevices, onScreen)?.uninstall ?? null,
+      installDisplayMediaHook: (onScreen, onAudio) =>
+        installDisplayMediaHook(window.navigator.mediaDevices, onScreen, onAudio)?.uninstall ??
+        null,
       backlogLimitBytes: () => backlogLimitBytes,
       // A bridge that posts on a JSON-only Port takes bytes it can write at once, even in pagehide.
       chunkPayload: platform.portMessages === 'json' ? 'bytes' : 'blob',

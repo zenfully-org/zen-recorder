@@ -3,8 +3,9 @@ import { createFakeCanvas } from '@/test/fakes/create-fake-canvas';
 import { createFakeMediaStreamTrack } from '@/test/fakes/create-fake-media-stream-track';
 import { type DisplayMediaStubDeps, installDisplayMediaStub } from './install-display-media-stub';
 
-function setup() {
+function setup(withSound = false) {
   const fake = createFakeCanvas();
+  const sound = createFakeMediaStreamTrack({ kind: 'audio', label: 'Tab audio' });
   const track = createFakeMediaStreamTrack({ kind: 'video', label: 'Screen' });
   const captureStream = vi.fn((_fps: number) => new MediaStream([track]));
   Object.defineProperty(fake.canvas, 'captureStream', { value: captureStream });
@@ -16,14 +17,15 @@ function setup() {
     createCanvas: () => fake.canvas,
     setInterval: (handler, ms) => Number(setInterval(handler, ms)),
     clearInterval: (id) => clearInterval(id),
+    createSound: withSound ? () => sound : null,
   };
   installDisplayMediaStub(deps);
-  const share = async () => {
-    const stream = await mediaDevices.getDisplayMedia?.({ video: true });
+  const share = async (options: DisplayMediaStreamOptions = { video: true }) => {
+    const stream = await mediaDevices.getDisplayMedia?.(options);
     if (!stream) throw new Error('the stub was not installed');
     return stream;
   };
-  return { fake, track, captureStream, userActivation, share };
+  return { fake, track, sound, captureStream, userActivation, share };
 }
 
 describe('installDisplayMediaStub', () => {
@@ -52,6 +54,26 @@ describe('installDisplayMediaStub', () => {
     const painted = fake.ctx.ops.length;
     vi.advanceTimersByTime(1_000);
     expect(fake.ctx.ops).toHaveLength(painted);
+  });
+
+  // Chrome shares a tab's sound ("Also share tab audio") when the page asks for audio.
+  it('shares a tab with its sound where the browser shares sound and the page asks for it', async () => {
+    const { track, sound, share } = setup(true);
+    const stream = await share({ video: true, audio: true });
+    expect(stream.getAudioTracks()).toEqual([sound]);
+    expect(track.getSettings()).toMatchObject({ displaySurface: 'browser' });
+    track.stop();
+    vi.advanceTimersByTime(200);
+    expect(sound.readyState).toBe('ended');
+  });
+
+  it.each([
+    { case: 'the page asks for no sound', withSound: true, audio: false },
+    { case: 'the browser shares no sound (Firefox)', withSound: false, audio: true },
+  ])('shares no sound when $case', async ({ withSound, audio }) => {
+    const { share } = setup(withSound);
+    const stream = await share({ video: true, audio });
+    expect(stream.getAudioTracks()).toEqual([]);
   });
 
   it('refuses a share no click started, as Firefox does', async () => {

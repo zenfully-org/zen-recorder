@@ -82,6 +82,11 @@ export interface Platform {
    * none.
    */
   audioOutput: AudioOutput;
+  /**
+   * Whether a screen share can carry sound: Chrome shares a tab's ("Also share tab audio"), and a
+   * screen's on Windows and macOS; Firefox shares none. The test build's stand-in screen follows it.
+   */
+  shareSound: boolean;
 }
 
 /**
@@ -111,6 +116,7 @@ const PLATFORMS: Record<string, Platform> = {
     storedChunks: 'blobs',
     webCodecsHiddenBy: 'resistFingerprinting',
     audioOutput: 'device',
+    shareSound: false,
   },
   chrome: {
     portMessages: 'json',
@@ -125,6 +131,7 @@ const PLATFORMS: Record<string, Platform> = {
     storedChunks: 'bytes',
     webCodecsHiddenBy: null,
     audioOutput: 'none',
+    shareSound: true,
   },
 };
 
