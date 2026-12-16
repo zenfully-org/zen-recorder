@@ -1,6 +1,7 @@
 /**
- * Retakes the store listing's four screenshots, `docs/store/images/screenshot-*.png`, in one run
- * of the end-to-end browser on the fake Google Meet page:
+ * Retakes the store listing's four screenshots, `docs/store/images/screenshot-*.png` (Firefox
+ * Add-ons) or `docs/store/images/chrome/screenshot-*.png` (the Chrome Web Store), in one run of
+ * the end-to-end browser on the fake Google Meet page:
  *   1. the status card, open, in a call that records;
  *   2. the toolbar popup over the call, with the call being recorded and a saved recording;
  *   3. the Options page;
@@ -11,16 +12,18 @@
  * Guest Two, camera off. The first recording starts by itself once someone else is in the call
  * and is stopped from the card after a minute (its file and its notes); the second is started
  * from the card and runs while the popup is drawn. For the pictures only, the page's test bench
- * is hidden and its cameras show calm drawings (`dressCallForPictures`). Firefox runs with
+ * is hidden and its cameras show calm drawings (`dressCallForPictures`). The browser runs with
  * `TZ=UTC` and in English, so no picture names the machine's time zone or language. The popup
- * and the Options page are drawn by Firefox itself (`drawExtensionPage`), at 1.5 and 1.25 times
- * their size so their words stay readable. Each picture is reduced to 256 colours and checked:
- * 1280 by 800 pixels, under 100 kB, or the run writes none of them.
+ * and the Options page are drawn by the browser itself (`drawExtensionPage` in Firefox,
+ * `drawChromeExtensionPage` in Chrome), at 1.5 and 1.25 times their size so their words stay
+ * readable. Each picture is reduced to 256 colours and checked: 1280 by 800 pixels, under 100 kB,
+ * or the run writes none of them.
  *
  * Usage: `pnpm store:screenshots` (builds the end-to-end flavour first, `pnpm build:e2e`: the
- * fake pages are served from localhost, which only that build's content scripts match). About two
- * minutes. It starts Firefox like the end-to-end run, with the same environment variables
- * (`E2E_FIREFOX`, `E2E_HEADLESS=0`, `PULSE_SERVER`), and is no part of `pnpm check` or CI.
+ * fake pages are served from localhost, which only that build's content scripts match), and
+ * `E2E_BROWSER=chrome pnpm store:screenshots` for Chrome's. About two minutes. It starts the
+ * browser like the end-to-end run, with the same environment variables (`E2E_FIREFOX`,
+ * `E2E_CHROME`, `E2E_HEADLESS=0`, `PULSE_SERVER`), and is no part of `pnpm check` or CI.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -35,6 +38,7 @@ import {
   assertAudioWorks,
   currentRecordingId,
   DOWNLOAD_DIR,
+  E2E_BROWSER,
   EXTENSION_DIR,
   FIREFOX,
   launch,
@@ -49,8 +53,10 @@ import {
   waitForExtensionReady,
   waitForNewRecording,
 } from '../e2e/harness';
+import { chromeExecutable } from '../e2e/launch-chrome';
 import { notesFor, waitForNotes } from '../e2e/notes-files';
 import { startFixtureServer } from '../fixture-server';
+import { drawChromeExtensionPage } from './draw-chrome-extension-page';
 import { drawExtensionPage, type ExtensionPicture } from './draw-extension-page';
 import { dressCallForPictures } from './dress-call-for-pictures';
 import { excerptNotes } from './excerpt-notes';
@@ -59,7 +65,9 @@ import { quantisePng } from './quantise-png';
 import { renderPopupOverCall } from './render-popup-over-call';
 import { renderRecordingAndNotes } from './render-recording-and-notes';
 
-const IMAGES_DIR = path.join(ROOT, 'docs/store/images');
+/** Each store's pictures show its browser: the popup and the Options page are the browser's own. */
+const IMAGES_DIR = path.join(ROOT, 'docs/store/images', E2E_BROWSER === 'chrome' ? 'chrome' : '');
+const drawPage = E2E_BROWSER === 'chrome' ? drawChromeExtensionPage : drawExtensionPage;
 const MEETING_URL = `http://localhost:${PORT}/abc-defg-hij`;
 const VIEWPORT = { width: 1280, height: 800 };
 const TITLE = 'Weekly product sync';
@@ -231,8 +239,8 @@ async function takePictures(browser: Browser, extensionId: string): Promise<Map<
   await sleep(SECOND_RECORDING_MS);
   await waitForNoToasts(page);
   const call = toBuffer(await page.screenshot());
-  const popup = await drawExtensionPage(browser, extensionId, POPUP);
-  const options = await drawExtensionPage(browser, extensionId, OPTIONS);
+  const popup = await drawPage(browser, extensionId, POPUP);
+  const options = await drawPage(browser, extensionId, OPTIONS);
   const popupSize = pictureSizeSchema.parse(await sharp(popup).metadata());
   const popupOverCall = await pictureOfPage(
     browser,
@@ -276,9 +284,14 @@ async function writePictures(pictures: Map<string, Buffer>): Promise<void> {
 async function main(): Promise<void> {
   if (!existsSync(EXTENSION_DIR))
     throw new Error(`build first (pnpm build:e2e): ${EXTENSION_DIR} missing`);
-  if (!existsSync(FIREFOX)) throw new Error(`run pnpm setup:firefox first: ${FIREFOX} missing`);
-  // Firefox inherits it: the notes, the file names and the popup's dates name no local time zone.
+  const executable = E2E_BROWSER === 'chrome' ? await chromeExecutable() : FIREFOX;
+  if (!existsSync(executable))
+    throw new Error(`run pnpm setup:${E2E_BROWSER} first: ${executable} missing`);
+  // The browser inherits them: the notes, the file names and the popup's dates name no local time
+  // zone, and Chrome, which takes no language preference here, shows its pages in English.
   process.env['TZ'] = 'UTC';
+  process.env['LANGUAGE'] = 'en_US';
+  await mkdir(IMAGES_DIR, { recursive: true });
   console.log(`audio server: ${selectAudioServer()}`);
   await holdBrowserLock();
   await rm(DOWNLOAD_DIR, { recursive: true, force: true });

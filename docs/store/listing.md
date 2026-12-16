@@ -198,6 +198,16 @@ must be 1280 by 800 pixels and under 100 kB, or the run writes none of them. Upl
 listing again afterwards ([`submission.md`](submission.md)). The script is
 `scripts/store/take-store-screenshots.ts`; its header says what each picture shows and how.
 
+The Chrome Web Store's four ([`chrome-web-store.md`](chrome-web-store.md)) are the same pictures
+taken in Chrome, in [`images/chrome/`](images/chrome/):
+
+```bash
+E2E_BROWSER=chrome pnpm store:screenshots
+```
+
+Chrome draws the popup and the Options page itself, opened in a tab of their own, and the
+microphone is named without the test browser's "Fake " in front.
+
 ## Repository description
 
 One line for the GitHub repository's "About" box.
