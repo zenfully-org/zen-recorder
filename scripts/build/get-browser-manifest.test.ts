@@ -25,6 +25,7 @@ describe('getBrowserManifest', () => {
 
     expect(manifest).toEqual({
       description: getProjectTexts().description,
+      shortcut: 'Alt+Shift+R',
       permissions: [],
       fields: {
         browser_specific_settings: { gecko: getGeckoSettings('self') },
@@ -81,6 +82,30 @@ describe('getBrowserManifest', () => {
         .sort(),
     );
   });
+
+  it('suggests Alt+Shift+R to Firefox as the shortcut that starts or stops a recording', () => {
+    expect(getBrowserManifest('firefox', undefined).shortcut).toBe('Alt+Shift+R');
+  });
+
+  // Chrome gives an extension no suggested key that is one of its own shortcuts, and says nothing:
+  // the command stays without a key. Its own Alt+Shift letters, from Chromium's
+  // chrome/browser/ui/accelerator_table.cc (Alt+Shift+R opens Reading mode on Windows and Linux).
+  const CHROME_OWN_ALT_SHIFT_LETTERS = ['A', 'B', 'C', 'D', 'I', 'N', 'P', 'R', 'T', 'W', 'X', 'Z'];
+
+  it.each([
+    ['the GitHub release', undefined],
+    ['the Chrome Web Store', 'store'],
+  ])(
+    'suggests to Chrome a shortcut Chrome does not keep for itself, in the build for %s',
+    (_, channel) => {
+      const letter = /^Alt\+Shift\+([A-Z])$/.exec(
+        getBrowserManifest('chrome', channel).shortcut,
+      )?.[1];
+
+      expect(letter).toBeDefined();
+      expect(CHROME_OWN_ALT_SHIFT_LETTERS).not.toContain(letter);
+    },
+  );
 
   it('refuses a browser it has no keys for, rather than build a manifest that misses them', () => {
     expect(() => getBrowserManifest('safari', undefined)).toThrow(
