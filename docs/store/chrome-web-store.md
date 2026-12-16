@@ -21,7 +21,7 @@ A test fails when the permission justifications below and Chrome's manifest disa
 | Category | Communication |
 | Language | English |
 | Store icon | `docs/store/images/icon.png`, 128 × 128 |
-| Screenshots | 1280 × 800, taken in Chrome, with the captions of [`listing.md`](listing.md) |
+| Screenshots | the four of [`images/chrome/`](images/chrome/), 1280 × 800, taken in Chrome (`E2E_BROWSER=chrome pnpm store:screenshots`), in the order of [`listing.md`](listing.md)'s captions |
 | Small promo tile, marquee, video | none |
 | Official URL | none |
 | Homepage URL | https://zenfully-org.github.io/zen-recorder/ |

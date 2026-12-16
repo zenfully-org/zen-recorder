@@ -90,7 +90,26 @@ const CALM_TILES = `(() => {
   document.head.append(style);
 })()`;
 
-/** Dresses the fake Meet page in `page` for the pictures: the capture style and the calm tiles. */
+/**
+ * Names the microphone as the browser's default input without the test browser's "Fake " in
+ * front: Chrome's fake device is "Fake Default Audio Input", and the card and the popup show the
+ * name. A page script, as above.
+ */
+const PLAIN_MICROPHONE = `(() => {
+  const label = Object.getOwnPropertyDescriptor(MediaStreamTrack.prototype, 'label');
+  Object.defineProperty(MediaStreamTrack.prototype, 'label', {
+    ...label,
+    get() {
+      return label.get.call(this).replace(/^Fake /, '');
+    },
+  });
+})()`;
+
+/**
+ * Dresses the fake Meet page in `page` for the pictures: the capture style, the calm tiles and the
+ * microphone's plain name.
+ */
 export async function dressCallForPictures(page: Page): Promise<void> {
   await page.evaluate(CALM_TILES);
+  await page.evaluate(PLAIN_MICROPHONE);
 }
