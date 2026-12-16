@@ -929,6 +929,13 @@ Any other value of the variable stops the release.
 manifest: a development build, the build CI makes, and the listed one. Set the variable for
 `pnpm zip` too, because `wxt zip` builds again before it zips. Any other value stops the build.
 
+The Chrome build reads the same variable. Unset, or `self`, it is the zip of the GitHub Release:
+its manifest has the `key` that keeps the extension's id the same from one release to the next.
+`ZEN_RECORDER_CHANNEL=store pnpm zip:chrome` builds it for the Chrome Web Store, without the key,
+since the store refuses a new item whose manifest has one and gives the item its own id. The
+release builds both and keeps the store's, `zen-recorder-<version>-chrome-store.zip`, in the run's
+artifact, never on the GitHub Release. Any other value stops the Chrome build too.
+
 `updates.json` lives on the `gh-pages` branch, which GitHub Pages serves, next to the files of
 `site/`: the install page, the privacy page and the icon their tabs show. Each release adds its
 version, the address of its XPI and the XPI's SHA-256 (`scripts/release/write-update-manifest.ts`),

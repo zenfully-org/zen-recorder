@@ -185,10 +185,9 @@ jobs:
           jq '{version, browser_specific_settings}' .output/firefox-mv3/manifest.json
           cat "$RUNNER_TEMP/release/updates-preview.json"
 
-      # The Chrome build goes with every release as a zip that Chrome loads unpacked; it is never sent
-      # to the Chrome Web Store, and nothing signs it. Its manifest's key keeps the extension id the
-      # same from one release to the next, so an update unzipped over the same folder keeps the
-      # settings and the recordings' list.
+      # The Chrome build goes with every release as a zip that Chrome loads unpacked, and nothing
+      # signs it. Its manifest's key keeps the extension id the same from one release to the next,
+      # so an update unzipped over the same folder keeps the settings and the recordings' list.
       - name: Build and zip the Chrome extension (pnpm zip:chrome)
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -196,6 +195,19 @@ jobs:
           pnpm zip:chrome
           cp ".output/zen-recorder-$VERSION-chrome.zip" "$RUNNER_TEMP/release/"
           jq '{version, minimum_chrome_version, key: (.key != null)}' .output/chrome-mv3/manifest.json
+
+      # The same build for the Chrome Web Store, which refuses a new item whose manifest has a key
+      # and gives the item an id of its own. It goes into the run's artifact only, never onto the
+      # GitHub Release: the store's copy is the store's to hand out.
+      - name: Build and zip the Chrome Web Store's extension (ZEN_RECORDER_CHANNEL=store pnpm zip:chrome)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ZEN_RECORDER_CHANNEL: store
+        run: |
+          pnpm zip:chrome
+          cp ".output/zen-recorder-$VERSION-chrome.zip" "$RUNNER_TEMP/release/zen-recorder-$VERSION-chrome-store.zip"
+          jq --exit-status '{version, minimum_chrome_version, key: (.key != null)} | ., (.key | not)' \
+            .output/chrome-mv3/manifest.json
 
       # The release's notes, and the pre-release's: the same, opening with the notice of
       # .github/pre-release-notice.md and the unsigned XPI's SHA-256. Both start with

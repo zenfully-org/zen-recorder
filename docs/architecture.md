@@ -702,6 +702,12 @@ licence text, and writes `LICENSE` and `THIRD-PARTY-NOTICES.md` into the extensi
 outside the list fails the build, so CI fails too, and the release refuses an XPI without the two
 files.
 
+The Chrome build is unsigned and has two forms, the same but for one manifest key. The GitHub
+Release's zip has the `key` that keeps the extension's id the same from one release to the next;
+the Chrome Web Store's (`ZEN_RECORDER_CHANNEL=store`, `scripts/build/get-browser-manifest.ts`) has
+none, since the store gives its item an id of its own. The release keeps the store's zip in the
+run's artifact only.
+
 The XPI rebuilds byte for byte from its sources zip, which addons.mozilla.org's reviewers check
 with every submission. `scripts/release/check-reproducible-build.sh` does what they do (unpack
 the sources in an empty folder, run the two commands of `README-REVIEWERS.md`, compare the build
