@@ -12,6 +12,29 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.3 - 2026-12-16
+
+### Fixed
+
+- In Chrome, a meeting page you come back to with Back records again. Chrome can keep a page in its
+  back/forward cache, and a recording started in a page restored from it stored nothing and was never
+  saved. Google Meet, Zoom and Microsoft Teams keep their meeting pages out of that cache today, so
+  this guards against a change on their side (#379)
+- A download subfolder written as a folder in your home, such as `~/Recordings`, made every save fail
+  in Firefox and in Chrome. A `~` at either end of the subfolder or the file name now goes, so such a
+  setting saves into `Recordings` inside the download folder. Chrome also refused a subfolder ending
+  in a `.{…}` extension and a name with a Unicode noncharacter; both are cleaned now too (#380)
+- In Chrome, a recording no longer drops out of the toolbar button and the popup when Chrome
+  prepares another page of the meeting's site in the same tab, as it can while you type that site's
+  address there. The button lost its recording mark, the popup showed the prepared page instead, and
+  neither the popup's Stop nor the keyboard shortcut reached the recording until it ended. The file
+  itself was saved (#384)
+- In Chrome, the keyboard shortcut now starts and stops a recording, as `Alt+Shift+S`.
+  `Alt+Shift+R` is Chrome's own shortcut for Reading mode on Windows and Linux, so Chrome never gave
+  it to Zen Recorder: pressing it recorded nothing. A Chrome install picks up the new shortcut when
+  it updates, unless you set one yourself in `chrome://extensions/shortcuts`. Firefox keeps
+  `Alt+Shift+R` (#386)
+
 ## 0.6.2 - 2026-12-15
 
 ### Fixed
