@@ -7,3 +7,9 @@ overrides:
   # web-ext pins fx-runner 1.6.0, which pins shell-quote 1.10.0 (GHSA-pqg4-j6r4-53mv, fixed in
   # 1.11.0, which fx-runner 1.7.0 uses). Remove once web-ext depends on fx-runner 1.7.0 or later.
   'shell-quote@<1.11.0': 1.11.0
+patchedDependencies:
+  # auto-icons starts making the output's icons folder without waiting for it, then writes the
+  # first icon into it: on a busy machine the write came first and the build failed ("icons/128.png:
+  # unable to open for write", wxt-dev/wxt#1839). The patch waits for the folder. Remove it once an
+  # auto-icons release awaits the mkdir.
+  '@wxt-dev/auto-icons@2.0.0': patches/@wxt-dev__auto-icons@2.0.0.patch
