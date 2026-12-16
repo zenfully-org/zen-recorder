@@ -45,6 +45,13 @@ export interface Bridge {
 export interface BridgeDeps {
   messenger: PageMessenger;
   createPort: (onMessage: (message: BackgroundToTab) => void) => BackgroundPort;
+  /**
+   * Resolves once the browser shows the page: at once, or, for a page Chrome prerenders (the
+   * address bar's prediction, a site's speculation rules), when the person opens it. Chrome
+   * prerenders in the tab that shows the page the person is on, and a Port from there would take
+   * that tab's connection from the page recording in it.
+   */
+  whenShown: () => Promise<void>;
   loadSettings: () => Promise<Settings>;
   watchSettings: (listener: (settings: Settings) => void) => () => void;
   /** Calls `listener` on the window's `pagehide`; returns the function that removes it. */
@@ -137,7 +144,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
 
   return {
     async start() {
-      settings = await deps.loadSettings();
+      settings = await deps.whenShown().then(deps.loadSettings);
       port.connect();
       cleanups.push(
         messenger.onMessage('page:ready', configurePage),

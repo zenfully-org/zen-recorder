@@ -83,6 +83,20 @@ function quietOverlay(): Omit<OverlayHandle, 'update'> {
   };
 }
 
+/** The dependencies of a bridge that does nothing with them: a test names the ones it reads. */
+const quietDeps = {
+  bridgeId: 'b-1',
+  createPort: quietPort,
+  whenShown: async () => undefined,
+  loadSettings: async () => getDefaultSettings(),
+  watchSettings: () => () => undefined,
+  onPageHide: () => () => undefined,
+  onPageRestored: () => () => undefined,
+  setInterval: () => 1,
+  clearInterval: () => undefined,
+  log: { info: () => undefined, warn: () => undefined, error: () => undefined },
+} satisfies Omit<BridgeDeps, 'messenger' | 'mountOverlay'>;
+
 /** The bridge's own end on `pagehide` of the recording `started()` announces. */
 const ownEnd = (chunkCount: number, durationMs: number) => ({
   recordingId: RECORDING_ID,
@@ -100,6 +114,8 @@ function setup(
     holdAcks?: boolean;
     /** The bridge's Port to the background, instead of the recording double below. */
     createPort?: BridgeDeps['createPort'];
+    /** When the browser shows the page; at once by default. */
+    whenShown?: BridgeDeps['whenShown'];
   } = {},
 ) {
   const win = createFakeWindow();
@@ -185,6 +201,7 @@ function setup(
         onPortMessage = onMessage;
         return port;
       }),
+    whenShown: options.whenShown ?? (async () => undefined),
     loadSettings: async () => ({ ...getDefaultSettings(), overlayEnabled: false }),
     watchSettings: (listener) => {
       settingsListener = listener;
@@ -503,20 +520,12 @@ describe('createBridge', () => {
     };
     const mount: { resolve: ((o: OverlayHandle) => void) | null } = { resolve: null };
     const bridge = createBridge({
-      bridgeId: 'b-1',
+      ...quietDeps,
       messenger: bridgeMessenger,
-      createPort: quietPort,
-      loadSettings: async () => getDefaultSettings(),
-      watchSettings: () => () => undefined,
-      onPageHide: () => () => undefined,
-      onPageRestored: () => () => undefined,
       mountOverlay: () =>
         new Promise((resolve) => {
           mount.resolve = resolve;
         }),
-      setInterval: () => 1,
-      clearInterval: () => undefined,
-      log: { info: () => undefined, warn: () => undefined, error: () => undefined },
     });
     const started = bridge.start();
     await new Promise((r) => setTimeout(r, 5));
@@ -712,5 +721,28 @@ describe('createBridge, back from the back/forward cache', () => {
     pageRestored();
     expect(port.reconnect).toHaveBeenCalledTimes(1);
     bridge.dispose();
+  });
+});
+
+describe('createBridge in a page the browser has not shown yet', () => {
+  // Chrome prerenders a page it expects the person to open next (the address bar's prediction)
+  // in the tab that shows the page they are on, scripts and all. A bridge that connected from
+  // there took the tab's connection from the meeting page recording in it: the toolbar badge and
+  // the popup lost the recording.
+  it('connects to the background and configures the page only once the browser shows the page', async () => {
+    let show = (): void => undefined;
+    const shown = new Promise<void>((resolve) => {
+      show = resolve;
+    });
+    const { bridge, received, port, flush } = setup({ whenShown: () => shown });
+    const started = bridge.start();
+    await flush();
+    expect(port.connect).not.toHaveBeenCalled();
+    expect(received).toEqual([]);
+    show();
+    await started;
+    await flush();
+    expect(port.connect).toHaveBeenCalled();
+    expect(received).toEqual([{ type: 'configure', data: pageConfig() }]);
   });
 });

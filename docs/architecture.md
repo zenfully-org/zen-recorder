@@ -446,6 +446,14 @@ These rules exist because breaking each one lost a recording once:
   (`pageshow` with `persisted`), and the sends that were waiting go again on the new connection.
   Meet, Zoom and Teams send their pages `no-store`, which keeps them out of the cache today; the
   test server lets a fake page in when it is asked for with `?cacheable`.
+- **A page the browser has not shown yet stays out of its tab's connection.** Chrome prerenders
+  the page it expects someone to open next (the address bar's prediction as they type, a site's
+  speculation rules), in the tab that shows the page they are on, and runs the content scripts
+  there before the page shows. The background keeps one connection per tab, so a prerendered page
+  of the meeting's site that connected from a recording's tab took the tab's place: the toolbar
+  badge and the popup lost the recording. The bridge connects, and configures the page, only once
+  the page is shown (`document.prerendering`, the `prerenderingchange` event;
+  `src/lib/bridge/when-shown.ts`). Firefox prerenders no page and defines neither.
 - **Meeting events never hold a recording up.** The page sends events only to a bridge whose
   configuration says it takes them (`eventsProtocol`): an older bridge answers no message it does
   not know, and the page would send to it forever. The bridge answers a batch it cannot read

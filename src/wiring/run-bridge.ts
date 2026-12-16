@@ -6,6 +6,7 @@ import { browser, type ContentScriptContext, createShadowRootUi } from '#imports
 import { connectToPage } from '@/lib/bridge/connect-to-page';
 import { createBridge } from '@/lib/bridge/create-bridge';
 import { offerTapModule } from '@/lib/bridge/offer-tap-module';
+import { whenShown } from '@/lib/bridge/when-shown';
 import { getAddOnId } from '@/lib/get-add-on-id';
 import { createBridgePort } from '@/lib/messaging/create-bridge-port';
 import { encodePortMessage } from '@/lib/messaging/encode-port-message';
@@ -119,6 +120,7 @@ export async function runBridge(ctx: ContentScriptContext, options: BridgeOption
         }),
     },
     createPort: openBridgePort,
+    whenShown: () => whenShown(document),
     loadSettings,
     watchSettings: (listener) => getSettingsItem().watch((value) => listener(parseSettings(value))),
     onPageHide: (listener) => {
