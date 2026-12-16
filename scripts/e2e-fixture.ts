@@ -90,6 +90,8 @@ async function runTarget(
   console.log(`\n━━ ${target.label} (${E2E_BROWSER}) ━━`);
   const browser = await launch();
   try {
+    // CI downloads the newest browser of its channel, so the log says which one ran.
+    console.log(`browser: ${await browser.version()}`);
     const { id } = await browser.installExtension(EXTENSION_DIR);
     console.log(`extension installed: ${id}`);
     await waitForExtensionReady(browser, meetingUrl(target));

@@ -543,7 +543,7 @@ jobs:
         env:
           VERSION: ${{ steps.chrome_version.outputs.version }}
         run: |
-          installed="$(pnpm exec puppeteer browsers install "chrome@$VERSION" --path .tools/chrome-stable | tail -n 1)"
+          installed="$(pnpm exec puppeteer browsers install "chrome@$VERSION" --path "$PWD/.tools/chrome-stable" | tail -n 1)"
           echo "$installed"
           echo "E2E_CHROME=${installed#* }" >>"$GITHUB_ENV"
 
