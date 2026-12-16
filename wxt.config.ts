@@ -100,7 +100,7 @@ export default defineConfig({
     return {
       // Written once with the independence notice; README.md and docs/store/listing.md quote them.
       name: getProjectTexts().name,
-      description: getProjectTexts().description,
+      description: target.description,
       // Each one is justified in docs/store/permissions.md, which its test keeps in step.
       permissions: [...getManifestPermissions(), ...target.permissions],
       host_permissions: [

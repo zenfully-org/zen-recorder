@@ -7,14 +7,24 @@
  * about every key it does not know.
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { getManifestPermissions } from '../../src/lib/project/get-manifest-permissions';
+import { getProjectTexts } from '../../src/lib/project/get-project-texts';
+import { getProviderCatalog } from '../../src/lib/providers/get-provider-catalog';
 import { getGeckoSettings } from '../release/get-gecko-settings';
 import { chromeExtensionId, getBrowserManifest } from './get-browser-manifest';
+
+/** What the Chrome Web Store's dashboard is given, with a justification of each permission. */
+const chromeListing = (): string =>
+  readFileSync(path.resolve(import.meta.dirname, '../../docs/store/chrome-web-store.md'), 'utf8');
 
 describe('getBrowserManifest', () => {
   it('gives Firefox its add-on settings for the channel, and no Chrome key', () => {
     const manifest = getBrowserManifest('firefox', 'self');
 
     expect(manifest).toEqual({
+      description: getProjectTexts().description,
       permissions: [],
       fields: {
         browser_specific_settings: { gecko: getGeckoSettings('self') },
@@ -28,6 +38,48 @@ describe('getBrowserManifest', () => {
 
     expect(manifest.permissions).toEqual(['offscreen']);
     expect(Object.keys(manifest.fields).sort()).toEqual(['key', 'minimum_chrome_version']);
+  });
+
+  it('describes the extension to Firefox in the words addons.mozilla.org shows as its summary', () => {
+    expect(getBrowserManifest('firefox', undefined).description).toBe(
+      getProjectTexts().description,
+    );
+  });
+
+  // The Chrome Web Store shows the manifest's description as the listing's summary and takes 132
+  // characters at most, which Chrome's documentation gives as the description's own limit.
+  it.each([
+    ['the GitHub release', undefined],
+    ['the Chrome Web Store', 'store'],
+  ])(
+    'describes the extension to Chrome in 132 characters at most, in the build for %s',
+    (_, channel) => {
+      const { description } = getBrowserManifest('chrome', channel);
+
+      expect(description).toBe(getProjectTexts().shortDescription);
+      expect(description.length).toBeLessThanOrEqual(132);
+    },
+  );
+
+  // The store's reviewers read a justification of each permission and site the manifest asks
+  // for, and refuse an item that asks for more than it uses.
+  it("justifies each permission of the store's build in docs/store/chrome-web-store.md, and no other", () => {
+    const justified = [...chromeListing().matchAll(/^#### `(\w+)`$/gm)].map((match) => match[1]);
+
+    expect(justified.sort()).toEqual(
+      [...getManifestPermissions(), ...getBrowserManifest('chrome', 'store').permissions].sort(),
+    );
+  });
+
+  it("names each site the extension runs on in the store's host permissions justification, and no other", () => {
+    const hosts = /^#### Host permissions\n\n```text\n(.*)$/m.exec(chromeListing())?.[1] ?? '';
+    const named = [...hosts.matchAll(/https:\/\/[^,:\s]+\/\*/g)].map((match) => match[0]);
+
+    expect(named.sort()).toEqual(
+      getProviderCatalog()
+        .flatMap((provider) => provider.origins)
+        .sort(),
+    );
   });
 
   it('refuses a browser it has no keys for, rather than build a manifest that misses them', () => {
