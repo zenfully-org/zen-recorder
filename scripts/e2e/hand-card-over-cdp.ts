@@ -87,9 +87,35 @@ async function watchCards(session: CDPSession): Promise<void> {
   ]);
 }
 
+/** The session each page's card is watched through, so that one page can do without it. */
+const watches = new WeakMap<Page, CDPSession>();
+/** True while a scenario wants no session attached to the pages and frames made meanwhile. */
+let handingOver = true;
+
 /** Watches one page (a tab) for card hosts, in every document it loads from now on. */
 export async function handCardOver(page: Page): Promise<void> {
-  await watchCards(await page.createCDPSession());
+  const session = await page.createCDPSession();
+  watches.set(page, session);
+  await watchCards(session);
+}
+
+/**
+ * Runs `run` with no DevTools session attached straight to `page`, nor to the pages and frames
+ * made meanwhile, then watches `page` again. Chrome prerenders nothing a page asks for while such
+ * a session is attached to it (`IsPrerenderAllowed` in Chromium's
+ * `content/browser/devtools/devtools_instrumentation.cc`: only sessions that go through the tab
+ * leave it on), and the card's watch is one. The page's card cannot be read meanwhile.
+ */
+export async function withoutCardHandOver<T>(page: Page, run: () => Promise<T>): Promise<T> {
+  handingOver = false;
+  await watches.get(page)?.detach();
+  watches.delete(page);
+  try {
+    return await run();
+  } finally {
+    handingOver = true;
+    await handCardOver(page);
+  }
 }
 
 /**
@@ -106,6 +132,7 @@ export function handCardsOverInEveryTab(browser: {
   on(event: 'targetcreated', handler: (target: Target) => void): unknown;
 }): void {
   browser.on('targetcreated', (target) => {
+    if (!handingOver) return;
     if (target.type() === 'other') {
       watchFrameTarget(target).catch(() => undefined);
       return;
