@@ -363,7 +363,8 @@ jobs:
   # the test build of the extension in a headless Firefox with fake media, one job per service so
   # the services run side by side and each check says which one failed. Zoom's jobs show the
   # browser on a virtual display instead (see their run step). The same scenarios run in Chrome
-  # (Chrome for Testing, `E2E_BROWSER=chrome`) in jobs named `E2E (chrome, <service>, <k> of 6)`,
+  # (the newest stable Chrome for Testing, `E2E_BROWSER=chrome`) in jobs named
+  # `E2E (chrome, <service>, <k> of 6)`,
   # every night and when CI is started by hand only: no required check counts them yet, and on a
   # pull request they would make its required jobs wait for the free plan's 20 runners.
   e2e:
@@ -511,20 +512,40 @@ jobs:
         if: env.IN_SCOPE == 'true' && matrix.browser == 'firefox'
         run: pnpm setup:firefox
 
-      # The Chrome for Testing this Puppeteer pins, which the lockfile names.
+      # The newest stable Chrome for Testing, the Chrome people run, as the Firefox jobs take the
+      # newest Firefox. The one Puppeteer pins moves only with a Puppeteer update and can be a
+      # version or two behind; a developer's `pnpm setup:chrome` still installs that one. Its
+      # version keys the cached copy.
+      - name: Chrome's latest stable version
+        id: chrome_version
+        if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
+        run: |
+          version="$(curl -fsS --retry 3 --retry-all-errors \
+            https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json \
+            | jq -r '.channels.Stable.version // empty')"
+          [ -n "$version" ] || { echo "Chrome for Testing names no stable version" >&2; exit 1; }
+          echo "Chrome for Testing $version, the stable channel"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
       - name: Restore Chrome for Testing from the cache
         id: chrome_cache
         if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: ~/.cache/puppeteer
-          key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          path: .tools/chrome-stable
+          key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome_version.outputs.version }}
 
-      # Downloads it when the cache had no copy; otherwise says it is there.
-      - name: Chrome for Testing (pnpm setup:chrome)
+      # Downloads it when the cache had no copy; either way prints its version and path, and the
+      # run starts it (`E2E_CHROME`).
+      - name: Chrome for Testing (puppeteer browsers install)
         id: chrome
         if: env.IN_SCOPE == 'true' && matrix.browser == 'chrome'
-        run: pnpm setup:chrome
+        env:
+          VERSION: ${{ steps.chrome_version.outputs.version }}
+        run: |
+          installed="$(pnpm exec puppeteer browsers install "chrome@$VERSION" --path "$PWD/.tools/chrome-stable" | tail -n 1)"
+          echo "$installed"
+          echo "E2E_CHROME=${installed#* }" >>"$GITHUB_ENV"
 
       # Chrome's sandbox makes a user namespace, which Ubuntu 24.04's AppArmor refuses unprivileged
       # processes (kernel.apparmor_restrict_unprivileged_userns), and Chrome for Testing has no
