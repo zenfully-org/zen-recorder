@@ -111,8 +111,9 @@ async function readFooter(view: Window): Promise<unknown> {
 }
 
 /**
- * The popup's heading, once it shows: the lines its words take (its text boxes' distinct tops), and
- * by how many pixels its header row is wider than the popup leaves it.
+ * The popup's heading, once it shows: the lines its words take (its text boxes' distinct tops), the
+ * rows its header lays the heading and the buttons out in (their distinct middles), and by how many
+ * pixels its header row is wider than the popup leaves it.
  */
 async function readHeader(view: Window): Promise<unknown> {
   const heading = await poll(() => view.document.querySelector('header h1'), 40);
@@ -121,9 +122,16 @@ async function readHeader(view: Window): Promise<unknown> {
   const words = view.document.createRange();
   words.selectNodeContents(heading);
   const tops = new Set(Array.from(words.getClientRects(), (box) => Math.round(box.top)));
+  const middles = new Set(
+    Array.from(header.children, (child) => {
+      const box = child.getBoundingClientRect();
+      return Math.round(box.top + box.height / 2);
+    }),
+  );
   return {
     heading: textOf(heading),
     lines: tops.size,
+    rows: middles.size,
     overflow: header.scrollWidth - header.clientWidth,
   };
 }
