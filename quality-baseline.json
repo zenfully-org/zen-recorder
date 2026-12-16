@@ -121,7 +121,7 @@
   },
   "src/lib/bridge/create-bridge.test.ts": {
     "arrow#1": {
-      "max-lines-per-function": 264
+      "max-lines-per-function": 256
     }
   },
   "src/lib/bridge/create-bridge.ts": {
