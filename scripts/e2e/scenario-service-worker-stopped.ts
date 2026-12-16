@@ -15,6 +15,7 @@
 import path from 'node:path';
 import type { Browser, Page } from 'puppeteer';
 import { z } from 'zod';
+import { findExtensionWorker } from './find-extension-worker';
 import {
   backgroundDiagnostics,
   briefStored,
@@ -53,11 +54,7 @@ const BACKGROUND_STARTED = 'background started';
 
 /** Stops the extension's service worker, as Chrome does when it is idle; returns when it did. */
 async function stopServiceWorker(browser: Browser, when: string): Promise<void> {
-  const target = await browser.waitForTarget(
-    (candidate) =>
-      candidate.type() === 'service_worker' && candidate.url().startsWith('chrome-extension://'),
-    { timeout: 10_000 },
-  );
+  const target = await findExtensionWorker(browser);
   const worker = await target.worker();
   if (worker === null) throw new Error(`the service worker had no worker to stop ${when}`);
   await worker.close();

@@ -77,11 +77,15 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
     userDataDir: profileDir,
     // Chrome as people run it. Puppeteer turns its background throttling off, and a hidden tab
     // then ran as one in front: the run never saw that Chrome wakes a hidden page's timers once a
-    // second, unless the page made a sound in the last 30 s (scenario 1's hidden phase).
+    // second, unless the page made a sound in the last 30 s (scenario 1's hidden phase). It also
+    // keeps Chrome's own extensions from starting, and the run took the first extension worker for
+    // the recorder's: with them running, scenario 111 asked to change the site access of one of
+    // Chrome's own (`findExtensionWorker`).
     ignoreDefaultArgs: [
       '--disable-background-timer-throttling',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
+      '--disable-component-extensions-with-background-pages',
     ],
     args: [
       // Chrome 147, the oldest the extension supports (`E2E_CHROME` may name it), answers
