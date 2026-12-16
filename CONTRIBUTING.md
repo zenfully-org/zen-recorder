@@ -120,7 +120,10 @@ pnpm build:chrome        # the same extension for Chrome, in .output/chrome-mv3
 ```
 
 To run the end-to-end scenarios in Chrome as well, `pnpm setup:chrome` downloads the Chrome for
-Testing that the project's Puppeteer pins, into Puppeteer's cache (`~/.cache/puppeteer`).
+Testing that the project's Puppeteer pins, into Puppeteer's cache (`~/.cache/puppeteer`). CI's
+Chrome jobs start the newest stable Chrome for Testing instead, which can be a version or two
+ahead of that pin. To run what CI runs, download it and name it with `E2E_CHROME`:
+`pnpm exec puppeteer browsers install chrome@stable --path .tools/chrome-stable` prints its path.
 
 `pnpm setup:firefox --help` shows where the browser lands on each system. When it is already
 there, the command only prints its version; delete its folder under `.tools/` to get a newer one.

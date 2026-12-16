@@ -26,7 +26,7 @@ on:
         options: [all, meet, zoom, teams]
         default: all
       browser:
-        description: The browser (Chrome is Chrome for Testing, the one `pnpm setup:chrome` installs)
+        description: The browser (Chrome is the newest stable Chrome for Testing)
         type: choice
         options: [firefox, chrome]
         default: firefox
@@ -141,21 +141,36 @@ jobs:
         if: env.BROWSER == 'firefox'
         run: pnpm setup:firefox
 
-      # The Chrome for Testing this Puppeteer pins, so the lockfile keys the cached copy (as in
-      # ci.yml's Chrome jobs).
+      # The newest stable Chrome for Testing, as in ci.yml's Chrome jobs: its version keys the
+      # cached copy, and the run starts it (`E2E_CHROME`).
+      - name: Chrome's latest stable version
+        id: chrome_version
+        if: env.BROWSER == 'chrome'
+        run: |
+          version="$(curl -fsS --retry 3 --retry-all-errors \
+            https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json \
+            | jq -r '.channels.Stable.version // empty')"
+          [ -n "$version" ] || { echo "Chrome for Testing names no stable version" >&2; exit 1; }
+          echo "Chrome for Testing $version, the stable channel"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
       - name: Restore Chrome for Testing from the cache
         id: chrome_cache
         if: env.BROWSER == 'chrome'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: ~/.cache/puppeteer
-          key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          path: .tools/chrome-stable
+          key: chrome-for-testing-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome_version.outputs.version }}
 
-      # Downloads it when the cache had no copy; otherwise says it is there.
-      - name: Chrome for Testing (pnpm setup:chrome)
+      - name: Chrome for Testing (puppeteer browsers install)
         id: chrome
         if: env.BROWSER == 'chrome'
-        run: pnpm setup:chrome
+        env:
+          VERSION: ${{ steps.chrome_version.outputs.version }}
+        run: |
+          installed="$(pnpm exec puppeteer browsers install "chrome@$VERSION" --path .tools/chrome-stable | tail -n 1)"
+          echo "$installed"
+          echo "E2E_CHROME=${installed#* }" >>"$GITHUB_ENV"
 
       # Chrome's sandbox makes a user namespace, which Ubuntu 24.04's AppArmor refuses unprivileged
       # processes; the runner allows it again, as ci.yml's Chrome jobs do.
