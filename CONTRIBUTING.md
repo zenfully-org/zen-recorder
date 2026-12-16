@@ -801,6 +801,11 @@ more. Some updates need a change on the same branch first:
   or turn the language's formatter off in `biome.jsonc` with the reason, as Markdown and YAML are.
 - A new package that turns on one of Biome's domains (a framework, a test runner) fails a test
   until `linter.domains` in `biome.jsonc` names that domain, so that its rules are checked too.
+- A package the project patches (`patchedDependencies` in `pnpm-workspace.yaml`, the patch in
+  `patches/`) fails its install at any other version, since the patch names the version it was
+  made for. Read the new release first: when it fixes what the patch fixed (the comment beside it
+  says what), drop the patch in the same pull request; otherwise make it again for the new
+  version (`pnpm patch <name>@<version>`, then `pnpm patch-commit`).
 - A bundled package whose licence changed fails `pnpm build`
   ([the rule](docs/development-rules.md#bundle-only-libraries-under-a-permissive-licence-or-mpl-20)):
   the update waits for a decision.
