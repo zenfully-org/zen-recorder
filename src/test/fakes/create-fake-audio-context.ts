@@ -38,6 +38,10 @@ export interface FakeGainNode extends GainNode, Connections {}
 
 export interface FakeConstantSource extends ConstantSourceNode, Connections {
   started: boolean;
+  /** The graph time `stop(when)` set, never before the time it was called at; null before. */
+  stoppedAt: number | null;
+  /** Whether the graph passed `stoppedAt` and the node fired `ended`. */
+  ended: boolean;
 }
 
 interface FakeStreamDestination extends MediaStreamAudioDestinationNode, Connections {}
@@ -147,9 +151,34 @@ interface Graph {
   /** The port `AudioWorkletProcessor` hands to the processor being constructed. */
   constructingPort: ProcessorPort | null;
   readonly workletNodes: FakeAudioWorkletNode[];
+  readonly constantSources: FakeConstantSource[];
 }
 
 const RENDER_QUANTUM = 128;
+
+/**
+ * The graph renders `frames`: its clock moves, and every source it rendered past its stop ends,
+ * earliest first, each `ended` a task of its own. A source started in a handler ends at a later
+ * render, as on a real render thread.
+ */
+function renderFrames(graph: Graph, frames: number): void {
+  graph.rendered += frames;
+  const due = graph.constantSources
+    .filter(
+      (node) =>
+        node.started &&
+        !node.ended &&
+        node.stoppedAt !== null &&
+        Math.round(node.stoppedAt * graph.sampleRate) <= graph.rendered,
+    )
+    .sort((a, b) => (a.stoppedAt ?? 0) - (b.stoppedAt ?? 0));
+  for (const node of due) {
+    node.ended = true;
+    const event = new Event('ended');
+    node.onended?.call(node, event);
+    node.dispatchEvent(event);
+  }
+}
 
 /** Each fake context's graph, which its worklet nodes find through the context they are given. */
 const graphs = new WeakMap<BaseAudioContext, Graph>();
@@ -285,7 +314,7 @@ function createScriptProcessor(
     holdEvents: false,
     queued: [],
     emitAudio: (samples) => {
-      graph.rendered += samples.length;
+      renderFrames(graph, samples.length);
       const first = emitted++ === 0;
       const delay = first && !node.chromiumTime ? 0 : node.delaySeconds;
       const ahead = node.chromiumTime ? samples.length : 0;
@@ -441,7 +470,7 @@ class FakeAudioWorkletNodeClass extends EventTarget implements FakeAudioWorkletN
       for (let at = 0; at < whole; at += RENDER_QUANTUM) {
         const quantum = input.slice(at, at + RENDER_QUANTUM);
         processor.process([[quantum]], [[new Float32Array(RENDER_QUANTUM)]]);
-        graph.rendered += RENDER_QUANTUM;
+        renderFrames(graph, RENDER_QUANTUM);
         graph.workletFrameLag = 0;
       }
       carried = input.slice(whole);
@@ -450,7 +479,7 @@ class FakeAudioWorkletNodeClass extends EventTarget implements FakeAudioWorkletN
       runInbox();
       for (let at = 0; at < frames; at += RENDER_QUANTUM) {
         processor.process([[]], [[new Float32Array(RENDER_QUANTUM)]]);
-        graph.rendered += RENDER_QUANTUM;
+        renderFrames(graph, RENDER_QUANTUM);
       }
     };
     graph.workletNodes.push(this);
@@ -512,6 +541,7 @@ class FakeAudioContextClass extends EventTarget implements FakeAudioContext {
       registered: new Map(),
       constructingPort: null,
       workletNodes: this.workletNodes,
+      constantSources: this.constantSources,
     };
     graphs.set(this, this.#graph);
     this.audioWorklet = createWorklet(this.#graph, this.#sources);
@@ -552,7 +582,7 @@ class FakeAudioContextClass extends EventTarget implements FakeAudioContext {
   }
 
   advanceGraph(seconds: number): void {
-    this.#graph.rendered += Math.round(seconds * this.sampleRate);
+    renderFrames(this.#graph, Math.round(seconds * this.sampleRate));
   }
 
   lagWorkletFrame(frames: number): void {
@@ -584,14 +614,23 @@ class FakeAudioContextClass extends EventTarget implements FakeAudioContext {
   }
 
   createConstantSource(): ConstantSourceNode {
-    const node: FakeConstantSource = createAudioNode(this, {
+    const node: FakeConstantSource = createAudioNode<
+      Pick<
+        FakeConstantSource,
+        'offset' | 'started' | 'stoppedAt' | 'ended' | 'onended' | 'start' | 'stop'
+      >
+    >(this, {
       offset: createAudioParam(1),
       started: false,
+      stoppedAt: null,
+      ended: false,
       onended: null,
       start: () => {
         node.started = true;
       },
-      stop: () => notFaked('ConstantSourceNode.stop'),
+      stop: (when = 0) => {
+        node.stoppedAt = Math.max(when, this.currentTime);
+      },
     });
     this.constantSources.push(node);
     return node;

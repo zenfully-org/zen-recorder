@@ -122,4 +122,73 @@ describe('createFrameClock', () => {
     expect((ticks[1]?.now ?? 0) - (ticks[0]?.now ?? 0)).toBe(133);
     clock.stop();
   });
+
+  describe('with a second source of wake-ups, for a browser that throttles a hidden page', () => {
+    /** Timers as Chrome wakes them in a hidden, silent page: once a second, whatever was asked. */
+    const throttledInterval: FrameClockDeps['setInterval'] = (handler) =>
+      window.setInterval(handler, 1000);
+    /** A source that wakes at the asked period, `offsetMs` after the clock started. */
+    function wakesEvery(offsetMs: number) {
+      const asked: number[] = [];
+      let stops = 0;
+      const wakes: NonNullable<FrameClockDeps['wakes']> = (periodMs, handler) => {
+        asked.push(periodMs);
+        let interval: number | undefined;
+        const first = window.setTimeout(() => {
+          handler();
+          interval = window.setInterval(handler, periodMs);
+        }, offsetMs);
+        return () => {
+          stops++;
+          window.clearTimeout(first);
+          window.clearInterval(interval);
+        };
+      };
+      return { wakes, asked, stops: () => stops };
+    }
+
+    it('keeps its rate from the second source while the timers wake once a second', async () => {
+      const { wakes } = wakesEvery(100);
+      const { clock, ticks } = setup({ setInterval: throttledInterval, wakes });
+      clock.start();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(ticks).toHaveLength(10);
+      clock.stop();
+    });
+
+    it('takes one tick per period when both sources wake at its rate', async () => {
+      const { wakes } = wakesEvery(30);
+      const { clock, ticks } = setup({ wakes });
+      vi.setSystemTime(0);
+      clock.start();
+      await vi.advanceTimersByTimeAsync(1000);
+      // The second source's first wake at 30 ms, then the interval's, 100 ms apart.
+      expect(ticks.map((t) => t.now)).toEqual([
+        30, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000,
+      ]);
+      clock.stop();
+    });
+
+    it('reports one skipped tick per period while a draw is in flight, whichever source woke', async () => {
+      const busy: number[] = [];
+      const { wakes } = wakesEvery(30);
+      const { clock, setDraw } = setup({ wakes, onBusy: (at) => busy.push(at) });
+      setDraw(new Promise<boolean>(() => undefined));
+      vi.setSystemTime(0);
+      clock.start();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(busy).toEqual([100, 200, 300]);
+      clock.stop();
+    });
+
+    it('starts the second source with the clock, at its period, and stops it with the clock', async () => {
+      const source = wakesEvery(30);
+      const { clock } = setup({ wakes: source.wakes });
+      clock.start();
+      clock.setFps(5);
+      clock.stop();
+      expect(source.asked).toEqual([100, 200]);
+      expect(source.stops()).toBe(2);
+    });
+  });
 });
