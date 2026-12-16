@@ -5,6 +5,10 @@ describe('sanitizeFilenameComponent', () => {
   it.each([
     ['Weekly sync: Q3/Q4 plan?', 'Weekly sync Q3 Q4 plan'],
     ['...hidden...', 'hidden'],
+    // Chrome refuses a name that starts or ends with a tilde.
+    ['~draft~', 'draft'],
+    ['~ . ~notes', 'notes'],
+    ['~', 'recording'],
     ['. .hidden. .', 'hidden'],
     ['   ', 'recording'],
     ['tab\there <> "quoted" | pipe * star', 'tab here quoted pipe star'],
@@ -44,6 +48,18 @@ describe('sanitizeFilenameComponent', () => {
     { name: 'a lone surrogate', input: 'Lone \uD83D half', expected: 'Lone half' },
   ])('removes $name', ({ input, expected }) => {
     expect(sanitizeFilenameComponent(input)).toBe(expected);
+  });
+
+  // Chrome's downloads API refuses a name with a Unicode noncharacter ("Invalid filename").
+  it.each([
+    { name: 'U+FDD0', input: 'Q3\uFDD0plan' },
+    { name: 'U+FDEF', input: 'Q3\uFDEFplan' },
+    { name: 'U+FFFE', input: 'Q3\uFFFEplan' },
+    { name: 'U+FFFF', input: 'Q3\uFFFFplan' },
+    { name: 'U+1FFFE', input: 'Q3\u{1FFFE}plan' },
+    { name: 'U+10FFFF', input: 'Q3\u{10FFFF}plan' },
+  ])('removes the noncharacter $name', ({ input }) => {
+    expect(sanitizeFilenameComponent(input)).toBe('Q3plan');
   });
 
   it.each([

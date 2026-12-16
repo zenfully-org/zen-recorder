@@ -16,6 +16,33 @@ describe('sanitizeFolderName', () => {
     expect(sanitizeFolderName(input)).toBe(expected);
   });
 
+  // Chrome refuses a folder that starts or ends with a tilde ("Invalid filename"), Firefox a path
+  // that starts with one ("filename must not be an absolute path"), and a person who writes their
+  // home folder's way to a subfolder gets one: every save failed.
+  it.each([
+    ['~/Recordings', 'Recordings'],
+    ['~recordings', 'recordings'],
+    ['notes~', 'notes'],
+    ['~ ~ calls ~', 'calls'],
+    ['~/meetings.local', 'meetings_local'],
+  ])('%j becomes %j', (input, expected) => {
+    expect(sanitizeFolderName(input)).toBe(expected);
+  });
+
+  it.each([
+    // Chrome refuses a name whose extension is a class id, which can hide a file's type on Windows.
+    ['meetings.{abc}', 'meetings_{abc}'],
+    ['meetings.{}', 'meetings_{}'],
+    ['a.b.{C0FFEE}', 'a.b_{C0FFEE}'],
+  ])('%j becomes %j', (input, expected) => {
+    expect(sanitizeFolderName(input)).toBe(expected);
+  });
+
+  it('gives no folder for a tilde alone, or one before a device name', () => {
+    expect(sanitizeFolderName('~')).toBe('');
+    expect(sanitizeFolderName('~/con')).toBe('');
+  });
+
   it.each([
     // Firefox keeps the whitespace in a folder's extension: `. local` is not `.local`.
     'meetings. local',
@@ -23,6 +50,11 @@ describe('sanitizeFolderName', () => {
     'urls',
     'zen-recorder',
     'notes.webm',
+    // A tilde inside a name, and braces that are no extension, are fine in both browsers.
+    'my~meetings',
+    '{abc}',
+    'meetings{abc}',
+    'meetings.{abc',
   ])('leaves %j as it is', (input) => {
     expect(sanitizeFolderName(input)).toBe(input);
   });

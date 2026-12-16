@@ -66,6 +66,17 @@ describe('buildDownloadPath', () => {
     );
   });
 
+  // Chrome refuses a name that starts with a tilde, and Firefox a path that starts with one: a
+  // template that begins with the title fell back to the dated name for such a title.
+  it.each([
+    { name: 'in the subfolder', subfolder: 'zen-recorder', expected: 'zen-recorder/draft.webm' },
+    { name: 'with no subfolder', subfolder: '', expected: 'draft.webm' },
+  ])('keeps a title that starts with a tilde, $name', ({ subfolder, expected }) => {
+    expect(buildDownloadPath({ ...base, template: '{title}', title: '~draft', subfolder })).toBe(
+      expected,
+    );
+  });
+
   it('keeps the subfolder from ending in an extension Firefox would make `.download`', () => {
     expect(buildDownloadPath({ ...base, subfolder: 'meetings.local' })).toBe(
       'meetings_local/2026-09-02_14-05_Design review.webm',

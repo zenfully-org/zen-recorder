@@ -1,15 +1,18 @@
 /**
  * Firefox's downloads API refuses a name its own sanitizer would change, and the save fails
  * (`ext-downloads.js` runs `DownloadPaths.sanitize`, Gecko's `SanitizeFileName`, on each path
- * component). What it would change is removed here first.
+ * component). What it would change is removed here first. Chrome's refuses a name with a Unicode
+ * noncharacter, or one that starts or ends with a tilde (`base::i18n::IsFilenameLegal`), and
+ * Firefox's a path that starts with a tilde: those go too.
  */
 // Become a space: path separators, characters Windows forbids, and controls (C0, DEL, C1).
 const ILLEGAL_RE = /[<>:"/\\|?*\p{Cc}]/gu;
 // Dropped: invisible format characters (zero-width joiner, bidi marks, soft hyphen, zero-width
-// space, byte order mark, tag characters…) and lone surrogates. The emoji around a joiner stay.
-const INVISIBLE_RE = /[\p{Cf}\p{Cs}]/gu;
-// A path component may not start or end with a space or a dot.
-const ENDS_RE = /^[ .]+|[ .]+$/g;
+// space, byte order mark, tag characters…), lone surrogates and noncharacters (U+FDD0 to U+FDEF,
+// and the last two code points of every plane). The emoji around a joiner stay.
+const INVISIBLE_RE = /[\p{Cf}\p{Cs}\p{Noncharacter_Code_Point}]/gu;
+// A path component may not start or end with a space, a dot or a tilde.
+const ENDS_RE = /^[ .~]+|[ .~]+$/g;
 // Windows device names, alone or before a dot (`con.notes` is `CON` too).
 const RESERVED_WINDOWS_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]|clock\$)(?:\.|$)/i;
 const MAX_CHARACTERS = 80;
