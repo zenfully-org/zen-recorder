@@ -110,6 +110,24 @@ async function readFooter(view: Window): Promise<unknown> {
   return { footer: footer ? Array.from(footer.children, (line) => line.textContent ?? '') : null };
 }
 
+/**
+ * The popup's heading, once it shows: the lines its words take (its text boxes' distinct tops), and
+ * by how many pixels its header row is wider than the popup leaves it.
+ */
+async function readHeader(view: Window): Promise<unknown> {
+  const heading = await poll(() => view.document.querySelector('header h1'), 40);
+  const header = heading?.parentElement;
+  if (!heading || !header) return { error: 'the popup shows no heading' };
+  const words = view.document.createRange();
+  words.selectNodeContents(heading);
+  const tops = new Set(Array.from(words.getClientRects(), (box) => Math.round(box.top)));
+  return {
+    heading: textOf(heading),
+    lines: tops.size,
+    overflow: header.scrollWidth - header.clientWidth,
+  };
+}
+
 /** The text of the Options page, once it shows its title. */
 async function readText(view: Window): Promise<unknown> {
   const main = await poll(
@@ -181,6 +199,7 @@ export function servePageProbes(view: Window): void {
     z.object({ pageProbe: z.literal('press-diagnostics') }),
     z.object({ pageProbe: z.literal('footer') }),
     z.object({ pageProbe: z.literal('text') }),
+    z.object({ pageProbe: z.literal('header') }),
   ]);
   const messageSchema = z.object({ page: z.string(), probe: requestSchema });
   const seen: { rejections: string[] } = { rejections: [] };
@@ -197,6 +216,8 @@ export function servePageProbes(view: Window): void {
         return readFooter(view);
       case 'text':
         return readText(view);
+      case 'header':
+        return readHeader(view);
       case 'freeze':
         return freezePopup(view, request.count, seen);
       case 'press-card':

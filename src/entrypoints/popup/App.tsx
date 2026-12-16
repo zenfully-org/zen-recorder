@@ -318,9 +318,9 @@ export function App() {
     await refresh();
   };
   return (
-    <main className="flex w-[360px] flex-col gap-3 p-3 text-sm">
+    <main className="flex w-[400px] flex-col gap-3 p-3 text-sm">
       <header className="flex items-center gap-2">
-        <h1 className="flex-1 font-semibold text-base">Zen Recorder</h1>
+        <h1 className="flex-1 whitespace-nowrap font-semibold text-base">Zen Recorder</h1>
         <Button size="sm" variant="ghost" onClick={() => void onDiagnostics()}>
           <ClipboardCopy /> {copied ? 'Copied' : 'Diagnostics'}
         </Button>
