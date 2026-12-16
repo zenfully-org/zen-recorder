@@ -318,25 +318,30 @@ export function App() {
     await refresh();
   };
   // 400 px keeps the heading on one line beside its two buttons in the widest of the systems'
-  // sans-serif fonts, DejaVu Sans, which Chrome draws the popup with on Linux.
+  // sans-serif fonts, DejaVu Sans, which Chrome draws the popup with on Linux. Chrome gives a
+  // popup no more than its window's width less about 130 px, 370 px in its narrowest window, and
+  // cut a wider page there: the popup takes the width it is given (a percentage, which leaves the
+  // 400 px the popup asks for alone), and the buttons wrap below the heading when they must.
   return (
-    <main className="flex w-[400px] flex-col gap-3 p-3 text-sm">
-      <header className="flex items-center gap-2">
+    <main className="flex w-[400px] max-w-full flex-col gap-3 p-3 text-sm">
+      <header className="flex flex-wrap items-center gap-2">
         <h1 className="flex-1 whitespace-nowrap font-semibold text-base">Zen Recorder</h1>
-        <Button size="sm" variant="ghost" onClick={() => void onDiagnostics()}>
-          <ClipboardCopy /> {copied ? 'Copied' : 'Diagnostics'}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() =>
-            void runPopupRequest('Could not open the settings', () =>
-              browser.runtime.openOptionsPage(),
-            ).then(setHeaderFailure)
-          }
-        >
-          <Settings2 /> Settings
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void onDiagnostics()}>
+            <ClipboardCopy /> {copied ? 'Copied' : 'Diagnostics'}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void runPopupRequest('Could not open the settings', () =>
+                browser.runtime.openOptionsPage(),
+              ).then(setHeaderFailure)
+            }
+          >
+            <Settings2 /> Settings
+          </Button>
+        </div>
       </header>
       <p role="alert" className="text-destructive text-xs empty:hidden">
         {headerFailure}
