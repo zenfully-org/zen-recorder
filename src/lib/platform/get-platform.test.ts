@@ -29,6 +29,7 @@ describe('getPlatform', () => {
       // It runs an audio graph only where it can open an output device.
       audioOutput: 'device',
       shareSound: false,
+      throttlesHiddenTimers: false,
     });
   });
 
@@ -51,6 +52,7 @@ describe('getPlatform', () => {
       // A context with a device stands still for a second when its muted tab is unmuted.
       audioOutput: 'none',
       shareSound: true,
+      throttlesHiddenTimers: true,
     });
   });
 

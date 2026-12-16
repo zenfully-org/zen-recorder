@@ -96,7 +96,13 @@ export function runPageRecorder(options: PageRecorderOptions): void {
         : {}),
       ...(platform.canvasColour ? { canvasColour: platform.canvasColour } : {}),
       audioOutput: platform.audioOutput,
-      createVideoRecorder: (input) => createVideoRecorder({ win: window, ...input, tap }),
+      createVideoRecorder: (input) =>
+        createVideoRecorder({
+          win: window,
+          ...input,
+          tap,
+          wakeOnAudioClock: platform.throttlesHiddenTimers,
+        }),
       startedLate,
     });
   });

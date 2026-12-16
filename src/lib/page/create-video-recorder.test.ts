@@ -34,6 +34,9 @@ function setup(
     frameCallbacks?: boolean;
     payload?: 'bytes';
     canvasColour?: VideoColorSpaceInit;
+    /** The page's intervals wake once a second, as Chrome's do in a hidden, silent page. */
+    throttledTimers?: boolean;
+    wakeOnAudioClock?: boolean;
   } = {},
 ) {
   vi.useFakeTimers();
@@ -60,7 +63,8 @@ function setup(
     innerWidth: 1000,
     innerHeight: 600,
     performance: { now: () => Date.now() },
-    setInterval: (handler: () => void, ms: number) => setInterval(handler, ms),
+    setInterval: (handler: () => void, ms: number) =>
+      setInterval(handler, options.throttledTimers ? 1000 : ms),
     clearInterval: (id: number) => clearInterval(id),
     setTimeout: (handler: () => void, ms: number) => setTimeout(handler, ms),
     // The page paints: animation frames answer right away.
@@ -95,6 +99,7 @@ function setup(
     ...(options.withLog === false ? {} : { onLog: (m: string) => logs.push(m) }),
     ...(options.payload ? { payload: options.payload } : {}),
     ...(options.canvasColour ? { canvasColour: options.canvasColour } : {}),
+    ...(options.wakeOnAudioClock ? { wakeOnAudioClock: true } : {}),
   });
   return { recorder, fake, tile, chunks, errors, logs, context };
 }
@@ -264,5 +269,33 @@ describe('createVideoRecorder', () => {
     expect(recorder.audioStarted()).toBe(true);
     await recorder.encoder.stop();
     recorder.dispose();
+  });
+});
+
+describe('createVideoRecorder where the browser throttles a hidden page timers', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  // Chrome wakes a hidden page's timers once a second unless it made a sound in the last 30 s,
+  // and the recorder's contexts play to no device there: the frames follow the audio graph.
+  it('keeps its frame rate from the audio graph where the page timers wake once a second', async () => {
+    const { recorder, tile, context } = setup({
+      withLog: false,
+      throttledTimers: true,
+      wakeOnAudioClock: true,
+    });
+    recorder.encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
+    // The graph renders 25 ms at a time, as the page's time goes by.
+    for (let i = 0; i < 120; i++) {
+      tile.set({ currentTime: i / 40 });
+      context.workletNodes[0]?.render(new Float32Array(1200));
+      await vi.advanceTimersByTimeAsync(25);
+    }
+    // Three seconds at 10 fps; the timers alone would give three ticks.
+    expect(recorder.stats().ticks).toBeGreaterThanOrEqual(28);
+    expect(recorder.stats().encoded).toBe(recorder.stats().ticks);
+    await recorder.encoder.stop();
   });
 });

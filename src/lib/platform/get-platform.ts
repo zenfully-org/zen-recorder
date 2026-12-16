@@ -87,6 +87,15 @@ export interface Platform {
    * screen's on Windows and macOS; Firefox shares none. The test build's stand-in screen follows it.
    */
   shareSound: boolean;
+  /**
+   * Whether a hidden page's timers wake at most once a second even while the recording's audio
+   * runs: Chrome throttles them unless the page made a sound in the last 30 s (a hidden page
+   * without WebRTC gets one wake a minute after 5 minutes), and the recorder's contexts play to
+   * no device there; Firefox keeps them at their rate while one of the page's AudioContexts runs.
+   * The video's frames then also wake on the audio graph's clock (`wakeOnAudioClock`), whose
+   * events keep their rate.
+   */
+  throttlesHiddenTimers: boolean;
 }
 
 /**
@@ -117,6 +126,7 @@ const PLATFORMS: Record<string, Platform> = {
     webCodecsHiddenBy: 'resistFingerprinting',
     audioOutput: 'device',
     shareSound: false,
+    throttlesHiddenTimers: false,
   },
   chrome: {
     portMessages: 'json',
@@ -132,6 +142,7 @@ const PLATFORMS: Record<string, Platform> = {
     webCodecsHiddenBy: null,
     audioOutput: 'none',
     shareSound: true,
+    throttlesHiddenTimers: true,
   },
 };
 

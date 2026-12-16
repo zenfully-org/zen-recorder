@@ -24,6 +24,7 @@ import {
 import { drawCompositeFrame } from '@/lib/video/draw-composite-frame';
 import { layoutTiles } from '@/lib/video/layout-tiles';
 import type { VideoPlan } from '@/lib/video/pick-video-plan';
+import { wakeOnAudioClock } from '@/lib/video/wake-on-audio-clock';
 
 export interface VideoRecorderDeps {
   win: Window & typeof globalThis;
@@ -44,6 +45,12 @@ export interface VideoRecorderDeps {
   payload?: ChunkPayload;
   /** The colour space the browser converts a canvas frame with (`Platform.canvasColour`). */
   canvasColour?: VideoColorSpaceInit;
+  /**
+   * Whether the frames also wake on the context's audio clock, where the browser wakes a hidden
+   * page's timers once a second even while the recording's audio runs
+   * (`Platform.throttlesHiddenTimers`).
+   */
+  wakeOnAudioClock?: boolean;
 }
 
 export interface VideoRecorder {
@@ -146,6 +153,12 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
         onTick,
         onError: deps.onError,
         onBusy: (at) => stats.busy(at),
+        ...(deps.wakeOnAudioClock
+          ? {
+              wakes: (periodMs: number, handler: () => void) =>
+                wakeOnAudioClock(deps.context, periodMs, handler),
+            }
+          : {}),
       });
       return clock;
     },
