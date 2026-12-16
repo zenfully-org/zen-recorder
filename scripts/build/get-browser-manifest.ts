@@ -1,5 +1,6 @@
 // Relative imports only: wxt.config.ts loads this file without the "@" alias.
 import { createHash } from 'node:crypto';
+import { getProjectTexts } from '../../src/lib/project/get-project-texts';
 import { type GeckoSettings, getGeckoSettings } from '../release/get-gecko-settings';
 
 /**
@@ -15,6 +16,11 @@ const CHROME_KEY =
 const MINIMUM_CHROME_VERSION = '147';
 
 export interface BrowserManifest {
+  /**
+   * The manifest's description: AMO's summary for Firefox, and for Chrome the Chrome Web Store's,
+   * which takes 132 characters at most.
+   */
+  description: string;
   /** API permissions this browser's build asks for on top of the shared ones. */
   permissions: string[];
   /** Manifest keys only this browser reads. */
@@ -52,6 +58,7 @@ function chromeFields(channel: string | undefined): {
 export function getBrowserManifest(browser: string, channel: string | undefined): BrowserManifest {
   if (browser === 'firefox') {
     return {
+      description: getProjectTexts().description,
       permissions: [],
       fields: {
         browser_specific_settings: { gecko: getGeckoSettings(channel) },
@@ -62,6 +69,7 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
   }
   if (browser === 'chrome') {
     return {
+      description: getProjectTexts().shortDescription,
       // The service worker has no URL.createObjectURL; an offscreen document makes the object URLs
       // the downloads API saves files from.
       permissions: ['offscreen'],

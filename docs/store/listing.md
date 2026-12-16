@@ -13,6 +13,7 @@ text there and here together.
 | Text | Where it goes | Who sets it |
 |---|---|---|
 | Manifest description | `description` in the built `manifest.json` (from `wxt.config.ts`); shown in `about:addons` | the build |
+| Short description | `description` in Chrome's `manifest.json`; shown in `chrome://extensions` and as the Chrome Web Store's summary | the build |
 | AMO summary | the addons.mozilla.org listing, under the name | the release workflow, with each version |
 | AMO description | the addons.mozilla.org listing, the long text | the release workflow, with each listed version |
 | Repository description | the GitHub repository's "About" box | the maintainer, when the public repository is set up |
@@ -22,7 +23,8 @@ text there and here together.
 
 The privacy policy is [`privacy.md`](privacy.md), published as the project site's
 `privacy.html`; [`permissions.md`](permissions.md) says why the extension needs each permission;
-[`submission.md`](submission.md) is the checklist for submitting the listing.
+[`submission.md`](submission.md) is the checklist for submitting the listing;
+[`chrome-web-store.md`](chrome-web-store.md) holds what the Chrome Web Store asks.
 
 ## Independence notice
 
@@ -41,6 +43,16 @@ At most 250 characters, AMO's limit for the listing's summary, which AMO fills f
 
 ```text
 Records your Google Meet, Zoom and Microsoft Teams calls to files on your own disk, ready for an AI assistant to analyse. Nothing leaves your machine. Independent project, not affiliated with Zen Browser.
+```
+
+## Short description
+
+Chrome's manifest description, at most 132 characters: Chrome's documentation gives that limit,
+and the Chrome Web Store shows the text as the listing's summary. It ends with the short notice
+too.
+
+```text
+Records Google Meet, Zoom and Teams calls to your disk, for an AI assistant. Independent project, not affiliated with Zen Browser.
 ```
 
 ## AMO summary

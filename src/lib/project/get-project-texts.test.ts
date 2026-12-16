@@ -104,6 +104,10 @@ describe('getProjectTexts', () => {
     expect(description.length).toBeLessThanOrEqual(AMO_SUMMARY_MAX);
   });
 
+  it('ends the short description with the short notice too', () => {
+    expect(getProjectTexts().shortDescription.endsWith(` ${SHORT_NOTICE}`)).toBe(true);
+  });
+
   it.each([
     'README.md',
     'docs/store/listing.md',
@@ -181,6 +185,12 @@ describe('getProjectTexts', () => {
     it('holds the manifest description as the manifest has it', () => {
       expect(fencedBlockAfter(listing(), 'Manifest description')).toBe(
         getProjectTexts().description,
+      );
+    });
+
+    it("holds Chrome's short description as Chrome's manifest has it", () => {
+      expect(fencedBlockAfter(listing(), 'Short description')).toBe(
+        getProjectTexts().shortDescription,
       );
     });
 

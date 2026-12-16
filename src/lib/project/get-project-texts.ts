@@ -11,6 +11,13 @@ export function getProjectTexts() {
       'Records your Google Meet, Zoom and Microsoft Teams calls to files on your own disk, ready ' +
       'for an AI assistant to analyse. Nothing leaves your machine. Independent project, not ' +
       'affiliated with Zen Browser.',
+    /**
+     * Chrome's manifest description, which the Chrome Web Store shows as the listing's summary:
+     * Chrome's documentation and the store take 132 characters at most.
+     */
+    shortDescription:
+      'Records Google Meet, Zoom and Teams calls to your disk, for an AI assistant. Independent ' +
+      'project, not affiliated with Zen Browser.',
     /** The independence notice, in the same words wherever the project presents itself. */
     notice:
       'Zen Recorder is an independent project. It is not affiliated with, endorsed by or ' +
