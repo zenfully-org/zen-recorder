@@ -259,6 +259,9 @@ export function createBackgroundTestBuild(base: ChunkStore, save: SaveBlob): Bac
     probes: (deps) => ({
       'background:state': () => readBackgroundState(deps),
       badge: readBadge,
+      // The keys the browser gave the manifest's commands: a browser leaves a suggested key it
+      // keeps for itself unassigned, without a word.
+      commands: () => browser.commands.getAll(),
       // What the popup's Diagnostics button copies: the test browser cannot open the popup.
       diagnostics: () => deps.diagnostics.list(),
       opfs: () => probeOpfs(deps),

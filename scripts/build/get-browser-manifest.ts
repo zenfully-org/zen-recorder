@@ -21,6 +21,8 @@ export interface BrowserManifest {
    * which takes 132 characters at most.
    */
   description: string;
+  /** The key the manifest suggests for starting or stopping a recording (`toggle-recording`). */
+  shortcut: string;
   /** API permissions this browser's build asks for on top of the shared ones. */
   permissions: string[];
   /** Manifest keys only this browser reads. */
@@ -59,6 +61,7 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
   if (browser === 'firefox') {
     return {
       description: getProjectTexts().description,
+      shortcut: 'Alt+Shift+R',
       permissions: [],
       fields: {
         browser_specific_settings: { gecko: getGeckoSettings(channel) },
@@ -70,6 +73,9 @@ export function getBrowserManifest(browser: string, channel: string | undefined)
   if (browser === 'chrome') {
     return {
       description: getProjectTexts().shortDescription,
+      // Alt+Shift+R is Chrome's own Reading mode shortcut on Windows and Linux, and Chrome gives
+      // an extension no key of its own: S, for start and stop, is free in every Chrome.
+      shortcut: 'Alt+Shift+S',
       // The service worker has no URL.createObjectURL; an offscreen document makes the object URLs
       // the downloads API saves files from.
       permissions: ['offscreen'],

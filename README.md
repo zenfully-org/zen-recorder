@@ -92,7 +92,7 @@ Coming from 0.3.0 or older, a **Grant access** button after an update, building 
   at 15 fps by default, or audio only.
 - Keeps recording while the meeting tab is in the background.
 - Pause, Resume and Stop on the status card or in the toolbar popup; `Alt+Shift+R` starts or
-  stops.
+  stops (`Alt+Shift+S` in Chrome).
 
 **Never loses a meeting**
 

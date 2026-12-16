@@ -125,7 +125,7 @@ export default defineConfig({
       ...target.fields,
       commands: {
         'toggle-recording': {
-          suggested_key: { default: 'Alt+Shift+R' },
+          suggested_key: { default: target.shortcut },
           description: 'Start or stop recording the current meeting',
         },
       },

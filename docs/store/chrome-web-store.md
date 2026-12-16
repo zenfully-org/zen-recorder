@@ -41,7 +41,7 @@ Each meeting is saved as two files in your Downloads folder:
 
 How it works
 - Starts by itself once you are in a call with someone else, and saves when the call ends.
-- Record, pause and stop from the small card on the meeting page or from the toolbar button. Alt+Shift+R starts or stops.
+- Record, pause and stop from the small card on the meeting page or from the toolbar button. Alt+Shift+S starts or stops.
 - A tab that closes or crashes still leaves its file.
 - Video, or audio only: about 1.1 GB or 30 MB per hour.
 
