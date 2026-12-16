@@ -8,6 +8,8 @@
  * a page's top frame only and knew a Zoom meeting by its number in the web client's address, so a
  * webinar watched there recorded nothing, not even on Record, and Diagnostics said nothing.
  *
+ *   - The frame is on another site than the lobby, as Zoom's SDK page is: a browser runs it in a
+ *     process of its own (in Chrome a target of its own, whose card the run reaches apart).
  *   - The lobby has no recorder of its own: a tab has one, the frame's.
  *   - The user joins as a webinar's attendee (no participant counter): the recording starts on
  *     its own, and the recorder reads the session's id and title.
@@ -106,6 +108,12 @@ export async function scenarioFramedSession({ browser, target }: ScenarioContext
       recorder: window.__zenRecorderPage !== undefined,
       card: document.querySelector('zen-recorder-overlay') !== null,
     }));
+    const lobbySite = new URL(page.url()).hostname;
+    const frameSite = new URL(frame.url()).hostname;
+    if (lobbySite === frameSite) {
+      throw new Error(`the session frame is on the lobby's own site (${frameSite}), unlike Zoom's`);
+    }
+    console.log(`  the lobby at ${lobbySite}, its session frame at ${frameSite}`);
     expectEqual(lobby.recorder, false, 'a recorder in the lobby itself');
     expectEqual(lobby.card, false, 'a status card in the lobby itself');
     console.log('  the lobby has no recorder; its session frame has one');

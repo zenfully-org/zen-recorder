@@ -334,15 +334,21 @@
         root.replaceChildren(el('p', {}, 'Zoom Workplace (home): no meeting here.'));
       }
 
-      /** Zoom Events' lobby: the session's meeting is a frame of it, the SDK's page. */
+      /**
+       * Zoom Events' lobby: the session's meeting is a frame of it, the SDK's page. The two are
+       * different sites, so a browser runs the frame in a process of its own; the fake loads it
+       * from the fixture server's other name (`localhost` and `127.0.0.1`).
+       */
       function showLobby(sessionId) {
         document.title = 'Lobby | Zoom Events';
+        const sdk = new URL(`${location.pathname.replace(/\/ejl\/.*$/, '')}/e/sessionView/${LOBBY_EVENT_ID}?sessionId=${sessionId}`, location.href);
+        sdk.hostname = location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1';
         root.replaceChildren(
           el('iframe', {
             id: 'websdk',
             sandbox: 'allow-forms allow-scripts allow-same-origin allow-popups allow-downloads allow-popups-to-escape-sandbox',
             allow: 'microphone; camera; fullscreen; cross-origin-isolated; screen-wake-lock',
-            src: `${location.pathname.replace(/\/ejl\/.*$/, '')}/e/sessionView/${LOBBY_EVENT_ID}?sessionId=${sessionId}`,
+            src: sdk.href,
             style: 'border: 0; width: 800px; height: 552px',
           }));
       }
