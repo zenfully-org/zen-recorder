@@ -317,6 +317,8 @@ export function App() {
     setCommandFailure(await runTabCommand(command, tabId, sendMessage));
     await refresh();
   };
+  // 400 px keeps the heading on one line beside its two buttons in the widest of the systems'
+  // sans-serif fonts, DejaVu Sans, which Chrome draws the popup with on Linux.
   return (
     <main className="flex w-[400px] flex-col gap-3 p-3 text-sm">
       <header className="flex items-center gap-2">
