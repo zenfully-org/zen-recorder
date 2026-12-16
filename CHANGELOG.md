@@ -12,6 +12,15 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.4 - 2026-12-16
+
+### Fixed
+
+- In Chrome on Linux, the popup's heading "Zen Recorder" no longer breaks onto two lines. The popup
+  is a little wider in every browser, so long meeting titles are cut later (#391)
+- In Chrome, a meeting tab in the background no longer records its video at one frame a second once
+  the call has been quiet for about 30 seconds (#393)
+
 ## 0.6.3 - 2026-12-16
 
 ### Fixed
