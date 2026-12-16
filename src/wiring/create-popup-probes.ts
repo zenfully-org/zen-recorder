@@ -18,7 +18,8 @@ type PageProbe =
   | { pageProbe: 'press-card'; index: number }
   | { pageProbe: 'press-diagnostics' }
   | { pageProbe: 'footer' }
-  | { pageProbe: 'text' };
+  | { pageProbe: 'text' }
+  | { pageProbe: 'header' };
 
 type ExtensionPage = 'popup' | 'options';
 
@@ -92,6 +93,8 @@ export function createPopupProbes(
     // Show file in the newest recording's row of the popup, and what the row says then.
     'popup:show-file': () => askRecordingRow('Show file'),
     'popup:recording-row': () => askRecordingRow(null),
+    // The popup's heading: how many lines it takes, and whether its header row fits the popup.
+    'popup:header': () => askInNewTab('popup', { pageProbe: 'header' }),
     'popup:retry-save': () => askRecordingRow('Retry save'),
     // The text of the popup's cards: a meeting tab's card says what the recorder is doing there.
     // With them, every mark of theirs that says what it means on hover, and whether it is an icon.

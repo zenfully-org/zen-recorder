@@ -317,10 +317,12 @@ export function App() {
     setCommandFailure(await runTabCommand(command, tabId, sendMessage));
     await refresh();
   };
+  // 400 px keeps the heading on one line beside its two buttons in the widest of the systems'
+  // sans-serif fonts, DejaVu Sans, which Chrome draws the popup with on Linux.
   return (
-    <main className="flex w-[360px] flex-col gap-3 p-3 text-sm">
+    <main className="flex w-[400px] flex-col gap-3 p-3 text-sm">
       <header className="flex items-center gap-2">
-        <h1 className="flex-1 font-semibold text-base">Zen Recorder</h1>
+        <h1 className="flex-1 whitespace-nowrap font-semibold text-base">Zen Recorder</h1>
         <Button size="sm" variant="ghost" onClick={() => void onDiagnostics()}>
           <ClipboardCopy /> {copied ? 'Copied' : 'Diagnostics'}
         </Button>
