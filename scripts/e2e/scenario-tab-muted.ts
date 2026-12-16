@@ -14,6 +14,7 @@
 import path from 'node:path';
 import type { Browser, Page } from 'puppeteer';
 import { evaluateInChrome } from './evaluate-in-chrome';
+import { findExtensionWorker } from './find-extension-worker';
 import {
   currentRecordingId,
   describeWebm,
@@ -47,11 +48,7 @@ const GONE_DB = -50;
 /** Mutes or unmutes the tab at `url` as the browser's own control does; says what it did. */
 async function muteTab(browser: Browser, url: string, muted: boolean): Promise<string> {
   if (E2E_BROWSER === 'chrome') {
-    const target = await browser.waitForTarget(
-      (candidate) =>
-        candidate.type() === 'service_worker' && candidate.url().startsWith('chrome-extension://'),
-      { timeout: 10_000 },
-    );
+    const target = await findExtensionWorker(browser);
     const worker = await target.worker();
     if (worker === null) throw new Error("the extension's service worker has no worker to run in");
     return String(

@@ -16,6 +16,7 @@
 import type { Browser, Page } from 'puppeteer';
 import { getAddOnId } from '../../src/lib/get-add-on-id';
 import { evaluateInChrome } from './evaluate-in-chrome';
+import { findExtensionWorker } from './find-extension-worker';
 import {
   currentRecordingId,
   E2E_BROWSER,
@@ -37,10 +38,7 @@ const CARD_MS = 60_000;
 
 /** Chrome's site access for the extension: withheld (`ON_CLICK`) or granted (`ON_ALL_SITES`). */
 async function setChromeSiteAccess(browser: Browser, hostAccess: string): Promise<void> {
-  const worker = await browser.waitForTarget(
-    (target) =>
-      target.type() === 'service_worker' && target.url().startsWith('chrome-extension://'),
-  );
+  const worker = await findExtensionWorker(browser, 30_000);
   const settings = await browser.newPage();
   try {
     await settings.goto('chrome://extensions');
