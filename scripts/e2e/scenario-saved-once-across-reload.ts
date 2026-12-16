@@ -21,10 +21,11 @@
  * `X(1)(1).md`. Every file is printed and every check is made before the scenario fails.
  */
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Page } from 'puppeteer';
 import { z } from 'zod';
+import { parseMeetingNotes } from '@/lib/notes/parse-meeting-notes';
 import {
   backgroundDiagnostics,
   currentRecordingId,
@@ -81,6 +82,28 @@ async function listNotes(): Promise<string[]> {
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
     .map((entry) => path.join(entry.parentPath, entry.name));
+}
+
+/** The recording notes file `md` names inside; null while the file is not complete. */
+async function namedRecording(md: string): Promise<string | null> {
+  return parseMeetingNotes(await readFile(md, 'utf8'))?.recording.file ?? null;
+}
+
+/**
+ * The notes files new since `notesBefore` that name a recording new since `before`. The notes of
+ * the previous scenario's recording can land after this one listed the folder: they name that
+ * recording, not one of these.
+ */
+async function notesOfNewRecordings(
+  before: ReadonlySet<string>,
+  notesBefore: ReadonlySet<string>,
+): Promise<string[]> {
+  const recordings = new Set((await newRecordings(before)).map((file) => path.basename(file)));
+  const notes = (await listNotes()).filter((file) => !notesBefore.has(file));
+  const named = await Promise.all(
+    notes.map(async (md) => ({ md, file: await namedRecording(md) })),
+  );
+  return named.filter(({ file }) => file !== null && recordings.has(file)).map(({ md }) => md);
 }
 
 /** Records a few seconds, audio only, and stops with the `.webm`'s answer held; returns its id. */
@@ -158,7 +181,7 @@ export async function scenarioSavedOnceAcrossReload({
     );
     const notes = await waitFor(
       'a notes file saved by Firefox',
-      async () => (await listNotes()).find((file) => !notesBefore.has(file)),
+      async () => (await notesOfNewRecordings(before, notesBefore))[0],
       30_000,
     );
     await waitForCompleteFile(notes);
@@ -175,7 +198,7 @@ export async function scenarioSavedOnceAcrossReload({
     );
     const problems = await check(control, recording, {
       webm: await newRecordings(before),
-      md: (await listNotes()).filter((file) => !notesBefore.has(file)),
+      md: await notesOfNewRecordings(before, notesBefore),
     });
     if (problems.length > 0) throw new Error(problems.join('; '));
   } finally {
