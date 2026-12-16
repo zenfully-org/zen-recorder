@@ -12,6 +12,13 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.5 - 2026-12-16
+
+### Fixed
+
+- In Chrome, the popup no longer cuts off its right side in a very narrow window: its buttons move
+  below the heading instead (#396)
+
 ## 0.6.4 - 2026-12-16
 
 ### Fixed
