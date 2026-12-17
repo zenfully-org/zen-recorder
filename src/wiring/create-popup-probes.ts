@@ -21,7 +21,8 @@ type PageProbe =
   | { pageProbe: 'text' }
   | { pageProbe: 'header' }
   | { pageProbe: 'switches' }
-  | { pageProbe: 'cut-text' };
+  | { pageProbe: 'cut-text' }
+  | { pageProbe: 'control-names' };
 
 type ExtensionPage = 'popup' | 'options';
 
@@ -112,6 +113,8 @@ export function createPopupProbes(
     'options:text': () => askInNewTab('options', { pageProbe: 'text' }),
     // The Options page's switches: on or off, and the colours of their tracks and thumbs.
     'options:switches': () => askInNewTab('options', { pageProbe: 'switches' }),
+    // Every control of the Settings page with the name a screen reader gives it, and its description.
+    'options:control-names': () => askInNewTab('options', { pageProbe: 'control-names' }),
     // Opens the popup once it shows a card for every meeting tab, and stops its refresh timers,
     // so its cards stay as they were: a click on one then comes before the next refresh would.
     'popup:open-frozen': async () => {

@@ -136,6 +136,53 @@ async function readHeader(view: Window): Promise<unknown> {
   };
 }
 
+/** The text of the elements an `aria-labelledby` or `aria-describedby` attribute names. */
+function textOfIds(view: Window, ids: string | null): string {
+  return (ids ?? '')
+    .split(/\s+/)
+    .flatMap((id) => {
+      const named = id ? view.document.getElementById(id) : null;
+      return named ? [textOf(named)] : [];
+    })
+    .join(' ');
+}
+
+/** A control's accessible name, as far as the page's own attributes and labels give one. */
+function nameOf(view: Window, control: Element): string {
+  if (control.hasAttribute('aria-labelledby')) {
+    return textOfIds(view, control.getAttribute('aria-labelledby'));
+  }
+  const label = control.getAttribute('aria-label');
+  if (label) return label;
+  // Only a labelable element (a button, an input) has `labels`; the page's own realm owns it.
+  const labels =
+    control instanceof HTMLButtonElement || control instanceof HTMLInputElement
+      ? Array.from(control.labels ?? [], textOf)
+      : [];
+  return labels.join(' ');
+}
+
+/**
+ * Every control of the Settings page, once it shows its switches: its role, the name a screen
+ * reader gives it (its label) and its description.
+ */
+async function readControlNames(view: Window): Promise<unknown> {
+  await poll(() => view.document.querySelector('[data-slot="switch"]'), 40);
+  const controls = Array.from(
+    view.document.querySelectorAll('[role="switch"], [role="combobox"], input, textarea, select'),
+  ).filter(
+    (control) =>
+      !control.closest('[aria-hidden="true"]') && control.getAttribute('type') !== 'hidden',
+  );
+  return {
+    controls: controls.map((control) => ({
+      role: control.getAttribute('role') ?? control.tagName.toLowerCase(),
+      name: nameOf(view, control),
+      description: textOfIds(view, control.getAttribute('aria-describedby')),
+    })),
+  };
+}
+
 /** The width of `count` characters (`ch`) in `element`'s font, measured inside it. */
 function charactersWide(view: Window, element: Element, count: number): number {
   const ruler = view.document.createElement('span');
@@ -285,6 +332,7 @@ export function servePageProbes(view: Window): void {
     z.object({ pageProbe: z.literal('header') }),
     z.object({ pageProbe: z.literal('switches') }),
     z.object({ pageProbe: z.literal('cut-text') }),
+    z.object({ pageProbe: z.literal('control-names') }),
   ]);
   // The probes that read or press something in the page and take nothing else.
   const readers = {
@@ -295,6 +343,7 @@ export function servePageProbes(view: Window): void {
     header: readHeader,
     switches: readSwitches,
     'cut-text': readCutText,
+    'control-names': readControlNames,
   } satisfies Record<string, (page: Window) => Promise<unknown>>;
   const messageSchema = z.object({ page: z.string(), probe: requestSchema });
   const seen: { rejections: string[] } = { rejections: [] };
