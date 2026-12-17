@@ -20,7 +20,8 @@ type PageProbe =
   | { pageProbe: 'footer' }
   | { pageProbe: 'text' }
   | { pageProbe: 'header' }
-  | { pageProbe: 'switches' };
+  | { pageProbe: 'switches' }
+  | { pageProbe: 'cut-text' };
 
 type ExtensionPage = 'popup' | 'options';
 
@@ -96,6 +97,8 @@ export function createPopupProbes(
     'popup:recording-row': () => askRecordingRow(null),
     // The popup's heading: how many lines it takes, and whether its header row fits the popup.
     'popup:header': () => askInNewTab('popup', { pageProbe: 'header' }),
+    // Every text the popup cuts with an ellipsis: how much of it shows, and 10 characters' width.
+    'popup:cut-text': () => askInNewTab('popup', { pageProbe: 'cut-text' }),
     'popup:retry-save': () => askRecordingRow('Retry save'),
     // The text of the popup's cards: a meeting tab's card says what the recorder is doing there.
     // With them, every mark of theirs that says what it means on hover, and whether it is an icon.
