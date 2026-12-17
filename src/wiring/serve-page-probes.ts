@@ -146,6 +146,46 @@ async function readText(view: Window): Promise<unknown> {
 }
 
 /**
+ * The sRGB of a CSS colour as `view` paints it (system colours and `oklch` included), alpha last,
+ * from a pixel of a canvas filled with it.
+ */
+function paintedColour(view: Window, colour: string): number[] {
+  const context = view.document
+    .createElement('canvas')
+    .getContext('2d', { willReadFrequently: true });
+  if (!context) return [];
+  context.fillStyle = colour;
+  context.fillRect(0, 0, 1, 1);
+  return Array.from(context.getImageData(0, 0, 1, 1).data);
+}
+
+/**
+ * Every switch of the Options page once it shows them: whether it is on, and the colours of its
+ * track, its border and its thumb as painted, with whether the page is in forced colors (a
+ * contrast theme).
+ */
+async function readSwitches(view: Window): Promise<unknown> {
+  const tracks = await poll(() => {
+    const found = Array.from(view.document.querySelectorAll('[data-slot="switch"]'));
+    return found.length > 0 ? found : null;
+  }, 40);
+  return {
+    forcedColors: view.matchMedia('(forced-colors: active)').matches,
+    switches: (tracks ?? []).map((track) => {
+      const style = view.getComputedStyle(track);
+      const thumb = track.querySelector('[data-slot="switch-thumb"]');
+      return {
+        row: textOf(track.parentElement?.querySelector('label')),
+        checked: track.getAttribute('data-state') === 'checked',
+        track: paintedColour(view, style.backgroundColor),
+        border: paintedColour(view, style.borderTopColor),
+        thumb: thumb ? paintedColour(view, view.getComputedStyle(thumb).backgroundColor) : [],
+      };
+    }),
+  };
+}
+
+/**
  * Once the popup shows a card for every meeting tab, stops its refresh timers, so its cards stay
  * as they were: a click on one then comes before the next refresh would. From then on, `seen`
  * holds the rejections the popup leaves unhandled.
@@ -208,30 +248,32 @@ export function servePageProbes(view: Window): void {
     z.object({ pageProbe: z.literal('footer') }),
     z.object({ pageProbe: z.literal('text') }),
     z.object({ pageProbe: z.literal('header') }),
+    z.object({ pageProbe: z.literal('switches') }),
   ]);
+  // The probes that read or press something in the page and take nothing else.
+  const readers = {
+    cards: readCards,
+    'grant-access': pressGrantAccess,
+    footer: readFooter,
+    text: readText,
+    header: readHeader,
+    switches: readSwitches,
+  } satisfies Record<string, (page: Window) => Promise<unknown>>;
   const messageSchema = z.object({ page: z.string(), probe: requestSchema });
   const seen: { rejections: string[] } = { rejections: [] };
 
   const run = async (request: z.infer<typeof requestSchema>): Promise<unknown> => {
     switch (request.pageProbe) {
-      case 'cards':
-        return readCards(view);
       case 'recording-row':
         return pressRecordingButton(view, request.label);
-      case 'grant-access':
-        return pressGrantAccess(view);
-      case 'footer':
-        return readFooter(view);
-      case 'text':
-        return readText(view);
-      case 'header':
-        return readHeader(view);
       case 'freeze':
         return freezePopup(view, request.count, seen);
       case 'press-card':
         return pressTabCard(view, request.index, seen.rejections);
       case 'press-diagnostics':
         return pressDiagnostics(view, seen.rejections);
+      default:
+        return readers[request.pageProbe](view);
     }
   };
 
