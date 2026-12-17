@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { browser } from '#imports';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,6 +30,14 @@ const { webCodecsHiddenBy } = getPlatform(import.meta.env.BROWSER);
 
 const mbPerHour = (bitsPerSecond: number) => Math.round((bitsPerSecond / 8 / 1048576) * 3600);
 
+/** What a setting's row gives its control: the id its label names, and its hint as its description. */
+type FieldProps = { id: string; 'aria-describedby'?: string };
+
+/**
+ * A setting: its label and hint beside its control. The label names the control and the hint
+ * describes it, so a screen reader reads out which setting a switch or a menu is, and a click on
+ * the label reaches the control.
+ */
 function Row({
   label,
   hint,
@@ -37,15 +45,21 @@ function Row({
 }: {
   label: string;
   hint?: string;
-  children: React.ReactNode;
+  children: (field: FieldProps) => React.ReactNode;
 }) {
+  const id = useId();
+  const hintId = `${id}-hint`;
   return (
     <div className="flex items-center justify-between gap-6">
       <div className="flex flex-col gap-0.5">
-        <Label>{label}</Label>
-        {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+        <Label htmlFor={id}>{label}</Label>
+        {hint && (
+          <p id={hintId} className="text-muted-foreground text-xs">
+            {hint}
+          </p>
+        )}
       </div>
-      {children}
+      {children(hint ? { id, 'aria-describedby': hintId } : { id })}
     </div>
   );
 }
@@ -73,22 +87,24 @@ function MeetingNotesCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         <Row label="Notes file">
-          <Select
-            value={value}
-            onValueChange={(v) => {
-              const mode = NOTES_MODES.find((candidate) => candidate === v);
-              if (mode) onChange(mode);
-            }}
-          >
-            <SelectTrigger className="w-72">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="off">Off</SelectItem>
-              <SelectItem value="withoutNames">Timeline only (no names)</SelectItem>
-              <SelectItem value="withNames">Timeline and participant names</SelectItem>
-            </SelectContent>
-          </Select>
+          {(field) => (
+            <Select
+              value={value}
+              onValueChange={(v) => {
+                const mode = NOTES_MODES.find((candidate) => candidate === v);
+                if (mode) onChange(mode);
+              }}
+            >
+              <SelectTrigger {...field} className="w-72">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">Off</SelectItem>
+                <SelectItem value="withoutNames">Timeline only (no names)</SelectItem>
+                <SelectItem value="withNames">Timeline and participant names</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </Row>
       </CardContent>
     </Card>
@@ -129,49 +145,59 @@ export function App() {
             label="Record automatically"
             hint="Start when you join a Google Meet, Zoom or Microsoft Teams call"
           >
-            <Switch
-              checked={settings.autoRecord}
-              onCheckedChange={(v) => void update({ autoRecord: v })}
-            />
+            {(field) => (
+              <Switch
+                {...field}
+                checked={settings.autoRecord}
+                onCheckedChange={(v) => void update({ autoRecord: v })}
+              />
+            )}
           </Row>
           <Row label="Start recording">
-            <Select
-              value={settings.startRule}
-              onValueChange={(v) =>
-                void update({ startRule: v === 'onJoin' ? 'onJoin' : 'firstRemote' })
-              }
-            >
-              <SelectTrigger className="w-72">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="firstRemote">{describeStartRule('firstRemote')}</SelectItem>
-                <SelectItem value="onJoin">{describeStartRule('onJoin')}</SelectItem>
-              </SelectContent>
-            </Select>
+            {(field) => (
+              <Select
+                value={settings.startRule}
+                onValueChange={(v) =>
+                  void update({ startRule: v === 'onJoin' ? 'onJoin' : 'firstRemote' })
+                }
+              >
+                <SelectTrigger {...field} className="w-72">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="firstRemote">{describeStartRule('firstRemote')}</SelectItem>
+                  <SelectItem value="onJoin">{describeStartRule('onJoin')}</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </Row>
           <Row label="Audio quality (Opus)">
-            <Select
-              value={String(settings.audioBitsPerSecond)}
-              onValueChange={(v) => void update({ audioBitsPerSecond: Number(v) })}
-            >
-              <SelectTrigger className="w-72">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BITRATES.map((b) => (
-                  <SelectItem key={b} value={String(b)}>
-                    {b / 1000} kbps (~{Math.round((b / 8 / 1048576) * 3600)} MB per hour)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {(field) => (
+              <Select
+                value={String(settings.audioBitsPerSecond)}
+                onValueChange={(v) => void update({ audioBitsPerSecond: Number(v) })}
+              >
+                <SelectTrigger {...field} className="w-72">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BITRATES.map((b) => (
+                    <SelectItem key={b} value={String(b)}>
+                      {b / 1000} kbps (~{Math.round((b / 8 / 1048576) * 3600)} MB per hour)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </Row>
           <Row label="REC indicator" hint="Show the overlay on the meeting page">
-            <Switch
-              checked={settings.overlayEnabled}
-              onCheckedChange={(v) => void update({ overlayEnabled: v })}
-            />
+            {(field) => (
+              <Switch
+                {...field}
+                checked={settings.overlayEnabled}
+                onCheckedChange={(v) => void update({ overlayEnabled: v })}
+              />
+            )}
           </Row>
         </CardContent>
       </Card>
@@ -188,79 +214,95 @@ export function App() {
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <Row label="Record video" hint="Off = audio only">
-            <Switch
-              checked={settings.videoMode === 'tiles'}
-              onCheckedChange={(v) => void update({ videoMode: v ? 'tiles' : 'off' })}
-            />
+            {(field) => (
+              <Switch
+                {...field}
+                checked={settings.videoMode === 'tiles'}
+                onCheckedChange={(v) => void update({ videoMode: v ? 'tiles' : 'off' })}
+              />
+            )}
           </Row>
           <Row label="Resolution">
-            <Select
-              value={String(settings.videoHeight)}
-              onValueChange={(v) => {
-                const videoHeight = VIDEO_HEIGHTS.find((height) => String(height) === v);
-                if (videoHeight) void update({ videoHeight });
-              }}
-            >
-              <SelectTrigger className="w-72">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {VIDEO_HEIGHTS.map((h) => (
-                  <SelectItem key={h} value={String(h)}>
-                    {h}p ({Math.round((h * 16) / 9)}×{h})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {(field) => (
+              <Select
+                value={String(settings.videoHeight)}
+                onValueChange={(v) => {
+                  const videoHeight = VIDEO_HEIGHTS.find((height) => String(height) === v);
+                  if (videoHeight) void update({ videoHeight });
+                }}
+              >
+                <SelectTrigger {...field} className="w-72">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {VIDEO_HEIGHTS.map((h) => (
+                    <SelectItem key={h} value={String(h)}>
+                      {h}p ({Math.round((h * 16) / 9)}×{h})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </Row>
           <Row label="Frame rate" hint="Lower rates use less CPU on the meeting tab">
-            <Select
-              value={String(settings.videoFps)}
-              onValueChange={(v) => void update({ videoFps: Number(v) })}
-            >
-              <SelectTrigger className="w-72">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {VIDEO_FPS.map((f) => (
-                  <SelectItem key={f} value={String(f)}>
-                    {f} fps
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {(field) => (
+              <Select
+                value={String(settings.videoFps)}
+                onValueChange={(v) => void update({ videoFps: Number(v) })}
+              >
+                <SelectTrigger {...field} className="w-72">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {VIDEO_FPS.map((f) => (
+                    <SelectItem key={f} value={String(f)}>
+                      {f} fps
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </Row>
           <Row label="Video quality (VP9)">
-            <Select
-              value={String(settings.videoBitsPerSecond)}
-              onValueChange={(v) => void update({ videoBitsPerSecond: Number(v) })}
-            >
-              <SelectTrigger className="w-72">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {VIDEO_BITRATES.map((b) => (
-                  <SelectItem key={b} value={String(b)}>
-                    {b / 1_000_000} Mbps (~{mbPerHour(b + settings.audioBitsPerSecond)} MB per hour)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {(field) => (
+              <Select
+                value={String(settings.videoBitsPerSecond)}
+                onValueChange={(v) => void update({ videoBitsPerSecond: Number(v) })}
+              >
+                <SelectTrigger {...field} className="w-72">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {VIDEO_BITRATES.map((b) => (
+                    <SelectItem key={b} value={String(b)}>
+                      {b / 1_000_000} Mbps (~{mbPerHour(b + settings.audioBitsPerSecond)} MB per
+                      hour)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </Row>
           <Row label="Name labels" hint="Draw participant names on the tiles">
-            <Switch
-              checked={settings.videoLabels}
-              onCheckedChange={(v) => void update({ videoLabels: v })}
-            />
+            {(field) => (
+              <Switch
+                {...field}
+                checked={settings.videoLabels}
+                onCheckedChange={(v) => void update({ videoLabels: v })}
+              />
+            )}
           </Row>
           <Row
             label="Keep tiles updating in background tabs (experimental)"
             hint="Makes the meeting page believe the tab is visible while recording"
           >
-            <Switch
-              checked={settings.spoofVisibility}
-              onCheckedChange={(v) => void update({ spoofVisibility: v })}
-            />
+            {(field) => (
+              <Switch
+                {...field}
+                checked={settings.spoofVisibility}
+                onCheckedChange={(v) => void update({ spoofVisibility: v })}
+              />
+            )}
           </Row>
         </CardContent>
       </Card>
@@ -274,20 +316,26 @@ export function App() {
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <Row label="Subfolder inside Downloads">
-            <Input
-              className="w-72"
-              value={settings.downloadSubfolder}
-              onChange={(e) => setSettings({ ...settings, downloadSubfolder: e.target.value })}
-              onBlur={(e) => void update({ downloadSubfolder: e.target.value })}
-            />
+            {(field) => (
+              <Input
+                {...field}
+                className="w-72"
+                value={settings.downloadSubfolder}
+                onChange={(e) => setSettings({ ...settings, downloadSubfolder: e.target.value })}
+                onBlur={(e) => void update({ downloadSubfolder: e.target.value })}
+              />
+            )}
           </Row>
           <Row label="Filename template" hint={`Default: ${getDefaultSettings().filenameTemplate}`}>
-            <Input
-              className="w-72"
-              value={settings.filenameTemplate}
-              onChange={(e) => setSettings({ ...settings, filenameTemplate: e.target.value })}
-              onBlur={(e) => void update({ filenameTemplate: e.target.value })}
-            />
+            {(field) => (
+              <Input
+                {...field}
+                className="w-72"
+                value={settings.filenameTemplate}
+                onChange={(e) => setSettings({ ...settings, filenameTemplate: e.target.value })}
+                onBlur={(e) => void update({ filenameTemplate: e.target.value })}
+              />
+            )}
           </Row>
         </CardContent>
       </Card>
@@ -306,25 +354,31 @@ export function App() {
             label="Chunk interval (seconds)"
             hint="How often audio is persisted. Smaller loses less on a crash."
           >
-            <Input
-              className="w-24"
-              type="number"
-              min={1}
-              max={30}
-              value={settings.timesliceMs / 1000}
-              onChange={(e) =>
-                void update({ timesliceMs: Math.max(1, Number(e.target.value)) * 1000 })
-              }
-            />
+            {(field) => (
+              <Input
+                {...field}
+                className="w-24"
+                type="number"
+                min={1}
+                max={30}
+                value={settings.timesliceMs / 1000}
+                onChange={(e) =>
+                  void update({ timesliceMs: Math.max(1, Number(e.target.value)) * 1000 })
+                }
+              />
+            )}
           </Row>
           <Row
             label="Keep raw copy"
             hint="Also save the untouched MediaRecorder output (debugging)"
           >
-            <Switch
-              checked={settings.keepRawCopy}
-              onCheckedChange={(v) => void update({ keepRawCopy: v })}
-            />
+            {(field) => (
+              <Switch
+                {...field}
+                checked={settings.keepRawCopy}
+                onCheckedChange={(v) => void update({ keepRawCopy: v })}
+              />
+            )}
           </Row>
           <div>
             <Button variant="outline" onClick={() => void update(getDefaultSettings())}>
