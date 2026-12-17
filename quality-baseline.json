@@ -126,7 +126,7 @@
   },
   "src/lib/bridge/create-bridge.ts": {
     "createBridge": {
-      "max-lines-per-function": 100
+      "max-lines-per-function": 99
     }
   },
   "src/lib/capture/install-media-element-capture.ts": {

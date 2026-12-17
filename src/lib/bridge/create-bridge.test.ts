@@ -550,6 +550,26 @@ describe('createBridge', () => {
   });
 });
 
+describe('createBridge, its teardown', () => {
+  it('tears the rest down when a step throws, as one does once Chrome invalidated the extension context, and says so', async () => {
+    const { bridge, port, overlay, unwatch, removePageHide, removePageRestored, logs, flush } =
+      setup();
+    await bridge.start();
+    await flush();
+    unwatch.mockImplementation(() => {
+      throw new Error('Extension context invalidated.');
+    });
+    expect(() => bridge.dispose()).not.toThrow();
+    expect(removePageHide).toHaveBeenCalled();
+    expect(removePageRestored).toHaveBeenCalled();
+    expect(port.closed).toBe(true);
+    expect(overlay.destroyed).toBe(true);
+    expect(logs).toContain(
+      "warn: a step of the bridge's teardown failed: Error: Extension context invalidated.",
+    );
+  });
+});
+
 describe('createBridge while the Port to the background is down', () => {
   // On real time a starved worker can let the Port reconnect before a message reaches the bridge,
   // and a test of the Port being down then checks a Port that is back. On fake time the Port
