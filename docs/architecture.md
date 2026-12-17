@@ -66,7 +66,7 @@ gets each difference as an option or a dependency and never reads the browser's 
 
 | Difference | Firefox | Chrome |
 | --- | --- | --- |
-| The background | an event page | a service worker, which Chrome stops 30 s after its last event or extension call: a keep-alive (`createKeepAlive`) calls the API while it remuxes |
+| The background | an event page | a service worker, which Chrome stops 30 s after its last event or extension call: a keep-alive (`createKeepAlive`) calls the API while it saves a recording, and the call sets the recovery alarm within its delay (`ensureRecoveryBy`), so a worker Chrome stops anyway (a crash of its process) starts again and the recovery pass finishes the save |
 | What a Port carries | anything structured clone carries, Blobs included | JSON only: the recorder hands the bridge each chunk's bytes, the bridge writes them as base64 (`encodePortMessage`), the background reads them back (`decodePortMessage`) |
 | Object URLs for downloads | the background makes them | a service worker has no `URL.createObjectURL`: an offscreen document makes them (`createOffscreenObjectUrls`, `serveObjectUrls`) |
 | The port the bridge hands the page | in a `CustomEvent`'s `detail` (pages recorded by older releases read it there) | in a `MessageEvent`'s `ports`: Chrome carries no port from the content script's world in a `detail` |
