@@ -73,6 +73,13 @@ const STOP_TOLERANCE_MS = 50;
  * stream.
  */
 const MEDIA_RECORDER_TAIL_MS = E2E_BROWSER === 'chrome' ? 120 : 0;
+/**
+ * How much later than the stop a file with video may end. Its last frame lasts a frame of the
+ * recorder's rate, on the 15 fps grid the muxer snaps timestamps to, so a stop early in that frame's
+ * slot leaves the file running up to a frame past it when the audio ends sooner (Chrome's often
+ * does: files ending at 8733, 8867 and 9000 ms, 131, 133 and 135 frames).
+ */
+const LAST_FRAME_MS = 1000 / 15;
 /** How long a silence the file may hold where the pause was cut out (an Opus frame is 20 ms). */
 const GAP_TOLERANCE_MS = 30;
 /** The slices the level is measured in around the pause, and the level of silence. */
@@ -123,16 +130,16 @@ async function withSaveHeld<T>(page: Page, fn: () => Promise<T>): Promise<T> {
 
 /**
  * What is wrong with the stop, as the page stamped it and as the notes place it, at `fileMs`; the
- * file may end up to `tailMs` more before the stop.
+ * file may end up to `tailMs` more before the stop, and up to `lastFrameMs` more after it.
  */
 function stopProblems(
-  stop: { stopMs: number; notesMs: number | undefined; tailMs: number },
+  stop: { stopMs: number; notesMs: number | undefined; tailMs: number; lastFrameMs: number },
   fileMs: number,
 ): string[] {
-  const { stopMs, notesMs, tailMs } = stop;
+  const { stopMs, notesMs, tailMs, lastFrameMs } = stop;
   const off = (ms: number): string | null => {
     const delta = ms - fileMs;
-    return delta < -STOP_TOLERANCE_MS || delta > STOP_TOLERANCE_MS + tailMs
+    return delta < -(STOP_TOLERANCE_MS + lastFrameMs) || delta > STOP_TOLERANCE_MS + tailMs
       ? `${delta.toFixed(0)} ms`
       : null;
   };
@@ -220,7 +227,10 @@ async function recordOnce(
     `  ${label}: where the pause was cut out, at ${notesPause?.mediaMs ?? '?'} ms, the file holds ${gapMs ?? '?'} ms of silence`,
   );
   const problems = [
-    ...stopProblems({ stopMs, notesMs: notesStop?.mediaMs, tailMs }, fileMs),
+    ...stopProblems(
+      { stopMs, notesMs: notesStop?.mediaMs, tailMs, lastFrameMs: info.video ? LAST_FRAME_MS : 0 },
+      fileMs,
+    ),
     ...(gapMs === null ? ['the notes have no pause'] : []),
     ...(gapMs !== null && gapMs > GAP_TOLERANCE_MS
       ? [`${gapMs} ms of silence where the pause was cut out: audio lost after the Resume`]
