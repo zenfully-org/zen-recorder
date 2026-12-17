@@ -59,7 +59,7 @@ let counter = 0;
 let store: ChunkStore;
 let events: EventStore;
 
-function setup(save?: SaveBlob) {
+function setup(save?: SaveBlob, zone = 'Asia/Tokyo') {
   store = openChunkStore(`notes-writer-${++counter}`);
   events = openEventStore(`notes-writer-${counter}-events`);
   const settings: { now: Settings } = { now: getDefaultSettings() };
@@ -76,7 +76,7 @@ function setup(save?: SaveBlob) {
     events,
     loadSettings: async () => settings.now,
     save: saveNotes,
-    timeZone: () => 'Asia/Tokyo',
+    timeZone: () => zone,
     version: '0.5.0',
     warn: (message) => warnings.push(message),
   });
@@ -197,6 +197,25 @@ describe('createNotesWriter, what the notes say about the events', () => {
       recording: { timeZone: 'Asia/Tokyo' },
       events: [],
     });
+  });
+
+  // Chrome reports some zones by the name the tz database replaced (CLDR's), Firefox by the
+  // current one; a system without the old names' links cannot read the zone of the notes.
+  it('names a renamed zone by its current IANA name, as Chrome reports the old one', async () => {
+    const { write, notes, saves } = setup();
+    await write(saved({ timeZone: 'Asia/Calcutta' }));
+    expect(await notes()).toMatchObject({ recording: { timeZone: 'Asia/Kolkata' } });
+    const text = (await saves.at(-1)?.blob.text()) ?? '';
+    expect(text).toContain('timezone: "Asia/Kolkata"');
+    expect(text).toContain('(Asia/Kolkata, UTC+05:30)');
+    expect(text).not.toContain('Calcutta');
+  });
+
+  it('names the current zone by its current IANA name for a recording that stored no zone', async () => {
+    const { write, notes } = setup(undefined, 'Europe/Kiev');
+    const { timeZone: _zone, ...older } = saved();
+    await write(older);
+    expect(await notes()).toMatchObject({ recording: { timeZone: 'Europe/Kyiv' } });
   });
 
   it('says the notes were off while it recorded, for a page that counted no event', async () => {

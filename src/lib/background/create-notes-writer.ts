@@ -20,6 +20,7 @@ import { notesEventsFrom } from '@/lib/background/notes-events-from';
 import { buildDownloadPath } from '@/lib/finalize/build-download-path';
 import type { SaveBlob } from '@/lib/finalize/create-save-queue';
 import { buildMeetingNotes, type MeetingNotesInput } from '@/lib/notes/build-meeting-notes';
+import { currentTimeZoneName } from '@/lib/notes/current-time-zone-name';
 import { notesPathFor } from '@/lib/notes/notes-path-for';
 import { renderMeetingNotes } from '@/lib/notes/render-meeting-notes';
 import { parseMeetingEvent } from '@/lib/protocol/parse-meeting-event';
@@ -116,7 +117,7 @@ function notesInput(
       url: provider.meetingUrl(meta.meetingCode),
       startedAt: meta.startedAt,
       lastChunkAt: meta.lastChunkAt,
-      timeZone: meta.timeZone,
+      timeZone: meta.timeZone === undefined ? undefined : currentTimeZoneName(meta.timeZone),
       hasVideo: meta.hasVideo,
       hasAudio: meta.hasAudio,
       endReason: meta.endReason,
@@ -141,7 +142,7 @@ function notesInput(
     notes: settings.meetingNotes === 'withoutNames' ? 'withoutNames' : 'withNames',
     // A page that numbered no event and held none collected none: notes were off while it recorded.
     notesOffWhileRecording: meta.eventCount === 0 && meta.eventsUnsent === 0 && events.length === 0,
-    timeZone: deps.timeZone(),
+    timeZone: currentTimeZoneName(deps.timeZone()),
     generatorVersion: deps.version,
     detectionLatencyMs: meta.tickMs,
   };
