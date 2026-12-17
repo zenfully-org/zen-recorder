@@ -81,7 +81,7 @@
     "fake-indexeddb": "6.2.9",
     "happy-dom": "21.0.4",
     "jscpd": "5.4.3",
-    "knip": "6.53.0",
+    "knip": "6.54.0",
     "puppeteer": "26.0.0",
     "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
