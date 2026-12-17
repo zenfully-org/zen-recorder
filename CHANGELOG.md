@@ -12,6 +12,15 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.8 - 2026-12-17
+
+### Fixed
+
+- An extension that changes the microphone or a shared screen on a meeting page, such as noise
+  suppression or a virtual background, keeps working with Zen Recorder installed. Before, one that
+  hooked the browser's `getUserMedia` or `getDisplayMedia` after Zen Recorder did was never called.
+  (#407)
+
 ## 0.6.7 - 2026-12-17
 
 ### Fixed
