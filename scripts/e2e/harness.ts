@@ -954,6 +954,8 @@ export async function launch(
     headless?: boolean;
     /** A contrast theme's forced colors: in Chrome its high-contrast mode, in Firefox its override. */
     forcedColors?: boolean;
+    /** The browser's default font size in pixels (its Settings' font size), 16 by default. */
+    fontSize?: number;
   } = {},
 ): Promise<Browser> {
   await holdBrowserLock();
@@ -965,6 +967,7 @@ export async function launch(
       askWhereToSave: options.askWhereToSave ?? false,
       ...(options.headless === undefined ? {} : { headless: options.headless }),
       forcedColors: options.forcedColors ?? false,
+      ...(options.fontSize === undefined ? {} : { fontSize: options.fontSize }),
     });
   }
   // WebDriver BiDi may then reach the browser window (`evaluateInChrome`), as no page can. Firefox
@@ -1002,6 +1005,10 @@ export async function launch(
       // Settings → Colors → Override the colors specified by the page: Always. Firefox forces its
       // colours on every page then, and `forced-colors: active` matches, as under a contrast theme.
       ...(options.forcedColors ? { 'browser.display.document_color_use': 2 } : {}),
+      // Settings → Fonts → Size, for pages in Latin script: the extension's pages are in English.
+      ...(options.fontSize === undefined
+        ? {}
+        : { 'font.size.variable.x-western': options.fontSize }),
       ...options.prefs,
     },
   });

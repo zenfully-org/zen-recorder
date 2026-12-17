@@ -33,6 +33,8 @@ export interface ChromeLaunchOptions {
    * emulated `forced-colors: active` is none: it matches the media query and forces no colour.
    */
   forcedColors?: boolean;
+  /** Chrome's default font size in pixels (Settings → Appearance → Font size), 16 by default. */
+  fontSize?: number;
 }
 
 /** A 1 kHz sine, 10 s long, which Chrome loops: the tone Firefox's fake microphone plays. */
@@ -50,8 +52,16 @@ function micToneFile(e2eDir: string): string {
 
 const preferencesSchema = z.record(z.string(), z.unknown());
 
-/** Sets the profile's download folder, keeping whatever else a kept profile holds. */
-function setDownloadFolder(profileDir: string, downloadDir: string, askWhereToSave: boolean): void {
+/**
+ * Sets the profile's download folder, and its default font size when one is given, keeping
+ * whatever else a kept profile holds.
+ */
+function setDownloadFolder(
+  profileDir: string,
+  downloadDir: string,
+  askWhereToSave: boolean,
+  fontSize: number | undefined,
+): void {
   const file = path.join(profileDir, 'Default', 'Preferences');
   mkdirSync(path.dirname(file), { recursive: true });
   const existing = existsSync(file)
@@ -65,6 +75,7 @@ function setDownloadFolder(profileDir: string, downloadDir: string, askWhereToSa
       directory_upgrade: true,
     },
     savefile: { default_directory: downloadDir },
+    ...(fontSize === undefined ? {} : { webkit: { webprefs: { default_font_size: fontSize } } }),
   };
   writeFileSync(file, JSON.stringify(preferences));
 }
@@ -72,7 +83,12 @@ function setDownloadFolder(profileDir: string, downloadDir: string, askWhereToSa
 export async function launchChrome(options: ChromeLaunchOptions): Promise<Browser> {
   const profileDir =
     options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'zen-recorder-chrome-'));
-  setDownloadFolder(profileDir, options.downloadDir, options.askWhereToSave ?? false);
+  setDownloadFolder(
+    profileDir,
+    options.downloadDir,
+    options.askWhereToSave ?? false,
+    options.fontSize,
+  );
   const browser = await puppeteer.launch({
     browser: 'chrome',
     executablePath: await chromeExecutable(),

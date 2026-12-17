@@ -136,6 +136,41 @@ async function readHeader(view: Window): Promise<unknown> {
   };
 }
 
+/** The width of `count` characters (`ch`) in `element`'s font, measured inside it. */
+function charactersWide(view: Window, element: Element, count: number): number {
+  const ruler = view.document.createElement('span');
+  ruler.style.cssText = `position: absolute; visibility: hidden; display: inline-block; width: ${count}ch`;
+  element.append(ruler);
+  const width = ruler.offsetWidth;
+  ruler.remove();
+  return width;
+}
+
+/**
+ * Every text the popup cuts with an ellipsis, once it shows a meeting card and a recording: how
+ * wide it is shown and how wide it is whole, with the width of 10 characters in its font, and the
+ * page's root font size (the browser's default font size).
+ */
+async function readCutText(view: Window): Promise<unknown> {
+  const main = await poll(() => {
+    const found = view.document.querySelector('main');
+    return found?.querySelector('[data-slot="card"]') && found.querySelector('li') ? found : null;
+  }, 40);
+  if (!main) return { error: 'the popup shows no meeting card and no recording' };
+  const cut = Array.from(main.querySelectorAll('*')).filter(
+    (element) => view.getComputedStyle(element).textOverflow === 'ellipsis',
+  );
+  return {
+    fontSize: view.getComputedStyle(view.document.documentElement).fontSize,
+    texts: cut.map((element) => ({
+      text: textOf(element),
+      shown: element.clientWidth,
+      whole: element.scrollWidth,
+      tenCharacters: charactersWide(view, element, 10),
+    })),
+  };
+}
+
 /** The text of the Options page, once it shows its title. */
 async function readText(view: Window): Promise<unknown> {
   const main = await poll(
@@ -249,6 +284,7 @@ export function servePageProbes(view: Window): void {
     z.object({ pageProbe: z.literal('text') }),
     z.object({ pageProbe: z.literal('header') }),
     z.object({ pageProbe: z.literal('switches') }),
+    z.object({ pageProbe: z.literal('cut-text') }),
   ]);
   // The probes that read or press something in the page and take nothing else.
   const readers = {
@@ -258,6 +294,7 @@ export function servePageProbes(view: Window): void {
     text: readText,
     header: readHeader,
     switches: readSwitches,
+    'cut-text': readCutText,
   } satisfies Record<string, (page: Window) => Promise<unknown>>;
   const messageSchema = z.object({ page: z.string(), probe: requestSchema });
   const seen: { rejections: string[] } = { rejections: [] };

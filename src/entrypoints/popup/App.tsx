@@ -162,7 +162,7 @@ function TabCard({
   return (
     <Card>
       <CardContent className="flex flex-col gap-2 p-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <CircleDot
             className={cn(
               'size-4 shrink-0 text-muted-foreground',
@@ -170,7 +170,10 @@ function TabCard({
               snapshot.state === 'paused' && 'text-amber-500',
             )}
           />
-          <span className="min-w-0 flex-1 truncate font-medium" title={snapshot.meetingCode ?? ''}>
+          <span
+            className="min-w-[10ch] flex-1 truncate font-medium"
+            title={snapshot.meetingCode ?? ''}
+          >
             {snapshot.title}
           </span>
           <span className="shrink-0 text-muted-foreground text-xs">
@@ -180,9 +183,9 @@ function TabCard({
             {describeTabState(snapshot)}
           </Badge>
         </div>
-        <div className="flex gap-3 text-muted-foreground text-xs">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
           <span className="tabular-nums">{formatTabActivity(snapshot, Date.now())}</span>
-          <span className="min-w-0 flex-1 truncate" title={snapshot.micLabel ?? ''}>
+          <span className="min-w-[10ch] flex-1 truncate" title={snapshot.micLabel ?? ''}>
             {snapshot.micLabel ? `mic: ${snapshot.micLabel}` : 'mic: not detected yet'}
           </span>
           {active && snapshot.videoTiles !== undefined && (
@@ -247,13 +250,16 @@ function RecordingRow({
         row.attention && 'border-destructive',
       )}
     >
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-medium" title={meta.filename ?? meta.title}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span
+          className="min-w-[10ch] flex-1 truncate font-medium"
+          title={meta.filename ?? meta.title}
+        >
           {meta.title}
         </span>
         <span className="text-muted-foreground text-xs">{formatDate(meta.startedAt)}</span>
       </div>
-      <div className="flex gap-3 text-muted-foreground text-xs">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
         <span className="tabular-nums">
           {meta.durationMs === undefined ? '–' : formatElapsed(meta.durationMs)}
         </span>
@@ -264,7 +270,7 @@ function RecordingRow({
             <Video className="size-3.5" aria-label="includes video" />
           </span>
         )}
-        <span className="min-w-0 flex-1 truncate">{row.status}</span>
+        <span className="min-w-[10ch] flex-1 truncate">{row.status}</span>
       </div>
       <div className="flex gap-1.5">
         {row.actions.includes('showDownload') && (
