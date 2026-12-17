@@ -85,7 +85,7 @@ The data block's JSON Schema is [meeting-notes.schema.json](meeting-notes.schema
 | `url` | string or `null` | The meeting's link, without query or fragment | `null` |
 | `date` | date (`YYYY-MM-DD`, not quoted) | The local date of the start | never |
 | `start`, `end` | string | ISO 8601 with the offset, to the second | `end: null` |
-| `timezone` | string | The IANA time zone every time is written in | never |
+| `timezone` | string | The IANA time zone every time is written in, by its current name (`Asia/Kolkata`; see below) | never |
 | `recording` | string | The saved recording's file name, without folders | never |
 | `duration` | string | `H:MM:SS`, the length of the saved file | `null` |
 | `paused` | string | `H:MM:SS` not recorded because the recording was paused | `"0:00:00"` |
@@ -94,6 +94,13 @@ The data block's JSON Schema is [meeting-notes.schema.json](meeting-notes.schema
 | `names` | boolean | Participant names were collected | never |
 | `participants` | list of strings | Up to 50 names; absent when `names` is false | `[]` |
 | `participants_count` | integer or `null` | People in this file | `null` when not observed |
+
+The time zone is the one the browser runs in, by the name the tz database gives it now. Chrome
+reports a zone the database renamed by its old name (`Asia/Calcutta`, `Europe/Kiev`,
+`Asia/Saigon`), which the database keeps only as a link, and some systems no longer install those
+links (Debian 13 moved them to `tzdata-legacy`). Zen Recorder writes the current name in every
+browser; files Zen Recorder 0.6.0 to 0.6.6 wrote in Chrome can hold the old one, which names the
+same zone.
 
 ## The data block
 
@@ -118,7 +125,7 @@ right. Durations and positions are integer milliseconds. Keys are written in the
 | `recording.start` | string | When the recording started | never |
 | `recording.end` | string or `null` | When it stopped; for a recording that never stopped (the tab died), the later of its last event and its last saved part | `null` |
 | `recording.endEstimated` | boolean | `end` comes from the last event or part, not from a stop | never |
-| `recording.timeZone` | string | The IANA time zone every time is written in | never |
+| `recording.timeZone` | string | The IANA time zone every time is written in, by its current name, as `timezone` | never |
 | `recording.durationMs` | integer or `null` | The length of the saved file | `null` |
 | `recording.pausedMs` | integer | Wall time not recorded because the recording was paused | `0` |
 | `recording.mediaOffsetMs` | integer | Already taken off every position: where finalizing moved the file's start | `0` |
