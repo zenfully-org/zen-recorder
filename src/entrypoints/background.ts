@@ -18,7 +18,6 @@ import { ABANDONED_AFTER_MS } from '@/lib/background/is-abandoned-recording';
 import { recoverOrphans } from '@/lib/background/recover-orphans';
 import { registerBackgroundHandlers } from '@/lib/background/register-background-handlers';
 import { scheduleRecoveryPass } from '@/lib/background/schedule-recovery-pass';
-import { toggleActiveTab } from '@/lib/background/toggle-active-tab';
 import { updateBadge } from '@/lib/background/update-badge';
 import { watchClosedTabs } from '@/lib/background/watch-closed-tabs';
 import { createOpfsScratchFile } from '@/lib/finalize/create-opfs-scratch-file';
@@ -37,6 +36,7 @@ import { openEventStore } from '@/lib/storage/open-event-store';
 import { createBackgroundNotes } from '@/wiring/create-background-notes';
 import { createBackgroundPlatform } from '@/wiring/create-background-platform';
 import { createBackgroundTestBuild } from '@/wiring/create-background-test-build';
+import { listenForShortcut } from '@/wiring/listen-for-shortcut';
 import { loadRemux } from '@/wiring/load-remux';
 import { TEST_BUILD_TIMINGS } from '@/wiring/test-build-timings';
 
@@ -231,11 +231,7 @@ export default defineBackground({
     });
     // A closed tab's own end can be lost on the way: the browser's word ends its recording.
     const closedTabs = watchClosedTabs(browser.tabs.onRemoved, (id) => manager.tabClosed(id));
-    browser.commands.onCommand.addListener((command) => {
-      if (command !== 'toggle-recording') return;
-      const queryActiveTab = () => browser.tabs.query({ active: true, currentWindow: true });
-      void toggleActiveTab({ queryActiveTab, toggle: (tabId) => manager.toggle(tabId), warn });
-    });
+    const pressShortcut = listenForShortcut(manager, warn);
     browser.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name !== RECOVERY_ALARM) return;
       const claimedIds = () => manager.claimedRecordingIds();
@@ -275,6 +271,7 @@ export default defineBackground({
           closedTabs,
           events,
           objectUrls,
+          pressShortcut,
           ...scratch,
         }),
       }),

@@ -113,7 +113,8 @@ second add-on and carries nothing over. Follow the one-time steps for the new ad
   `Alt+Shift+R` starts or stops the recording of the meeting in the current tab (change it in
   `about:addons` → the gear icon → **Manage Extension Shortcuts**). In Chrome the shortcut is
   `Alt+Shift+S`, since `Alt+Shift+R` opens Chrome's Reading mode there (change it in
-  `chrome://extensions/shortcuts`).
+  `chrome://extensions/shortcuts`). In a split view, with the meeting beside the tab you are typing
+  in, the shortcut starts or stops the meeting's recording.
 - You can start recording by hand on any meeting page, even alone before the call connects. A page
   that shows no meeting, such as the service's home page or the page after you left a call, has
   nothing to record: the popup offers no **Record now** there, the shortcut starts nothing, and
