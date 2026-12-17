@@ -12,6 +12,13 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.6 - 2026-12-17
+
+### Fixed
+
+- In a split view, the keyboard shortcut starts or stops the recording of the meeting shown beside
+  the tab you are typing in, in Chrome and Firefox (#398)
+
 ## 0.6.5 - 2026-12-16
 
 ### Fixed
