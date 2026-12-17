@@ -375,17 +375,20 @@ function checkSignals(
   const where = (type: string) => events.find((event) => event.type === type)?.mediaMs;
   const title = events.find((event) => event.type === 'title-changed');
   const coverage = notes?.document.capture.coverage.find((span) => span.reason === 'tab-hidden');
+  // A provider can read the microphone's state from the page once a tick (Teams' toolbar), so the
+  // page sees a mute up to the latency the notes state after the run's own call, like the title.
+  const byTick = tickLatency + TOLERANCE_MS / 2;
   const problems = [
     ...same('the start says', states, 'live true'),
     ...same('the microphone went', mic.map((event) => event.state).join(' '), 'muted live'),
-    ...seen('muted at', mic[0]?.mediaMs, at.mutedAt, TOLERANCE_MS),
-    ...seen('on again at', mic[1]?.mediaMs, at.unmutedAt, TOLERANCE_MS),
+    ...seen('muted at', mic[0]?.mediaMs, at.mutedAt, byTick),
+    ...seen('on again at', mic[1]?.mediaMs, at.unmutedAt, byTick),
     ...seen('the tab hidden at', where('coverage-lost'), at.coveredAt, TOLERANCE_MS),
     ...seen('the tab shown at', where('coverage-restored'), at.shownAt, TOLERANCE_MS),
     ...same('the hidden span covers', coverage?.signal, 'participants'),
     ...same('the title became', title?.type === 'title-changed' ? title.title : undefined, RENAMED),
-    // The page reads the title once a tick, the latency the notes state, after the run's own call.
-    ...seen('the title changed at', title?.mediaMs, at.renamedAt, tickLatency + TOLERANCE_MS / 2),
+    // The page reads the title once a tick too.
+    ...seen('the title changed at', title?.mediaMs, at.renamedAt, byTick),
   ];
   return problems.map((problem) => `signals call: ${problem}`);
 }
