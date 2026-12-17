@@ -12,6 +12,15 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.7 - 2026-12-17
+
+### Fixed
+
+- In Chrome, the meeting notes name a time zone that was renamed by its current name, such as
+  `Asia/Kolkata` rather than `Asia/Calcutta`, as in Firefox (#400)
+- In Chrome, a recording keeps going once you free space after the disk filled up, and is saved
+  whole; until now nothing recorded after the disk filled was saved (#401)
+
 ## 0.6.6 - 2026-12-17
 
 ### Fixed
