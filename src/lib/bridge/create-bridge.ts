@@ -97,6 +97,21 @@ function relayLog(data: unknown, port: BackgroundPort, log: BridgeDeps['log']): 
   port.send({ type: 'log', log: parsed });
 }
 
+/**
+ * Runs each step of a teardown on its own. A step that throws (a listener of an extension context
+ * Chrome invalidated at an update) would otherwise leave the rest in place, the page's `pagehide`
+ * listener included, and its error on the extension's card in chrome://extensions.
+ */
+function tearDown(steps: readonly (() => void)[], warn: (m: string) => void): void {
+  for (const step of steps) {
+    try {
+      step();
+    } catch (error) {
+      warn(`a step of the bridge's teardown failed: ${String(error)}`);
+    }
+  }
+}
+
 export function createBridge(deps: BridgeDeps): Bridge {
   const { messenger } = deps;
   let overlay: OverlayHandle | null = null;
@@ -203,10 +218,9 @@ export function createBridge(deps: BridgeDeps): Bridge {
       if (snapshot) overlay?.update(snapshot);
     },
     dispose() {
-      for (const cleanup of cleanups.splice(0)) cleanup();
-      port.close();
-      overlay?.destroy();
+      const card = overlay;
       overlay = null;
+      tearDown([...cleanups.splice(0), () => port.close(), () => card?.destroy()], deps.log.warn);
     },
     getSnapshot: () => snapshot,
   };

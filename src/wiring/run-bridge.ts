@@ -18,7 +18,7 @@ import type { ProviderDescriptor } from '@/lib/providers/types';
 import { getSettingsItem } from '@/lib/settings/get-settings-item';
 import { loadSettings } from '@/lib/settings/load-settings';
 import { parseSettings } from '@/lib/settings/parse-settings';
-import type { LifecycleCommand, ProviderId } from '@/lib/types';
+import type { LifecycleCommand, ProviderId, Settings } from '@/lib/types';
 import { guardOverlayKeys } from '@/lib/ui/guard-overlay-keys';
 import { loadOverlayPosition } from '@/lib/ui/load-overlay-position';
 import { mountOverlay, type OverlayHandle } from '@/lib/ui/mount-overlay';
@@ -77,6 +77,20 @@ const onPageRestored = (listener: () => void): (() => void) => {
   return () => window.removeEventListener('pageshow', onPageShow);
 };
 
+/**
+ * The settings, as they change. The undo does nothing once Chrome invalidated this script's
+ * context (an update, a reload): its storage API throws then, and the listener is gone with the
+ * context anyway.
+ */
+function watchSettingsWhileValid(ctx: ContentScriptContext) {
+  return (listener: (settings: Settings) => void): (() => void) => {
+    const unwatch = getSettingsItem().watch((value) => listener(parseSettings(value)));
+    return () => {
+      if (ctx.isValid) unwatch();
+    };
+  };
+}
+
 export async function runBridge(ctx: ContentScriptContext, options: BridgeOptions): Promise<void> {
   if (!(options.shouldRun ?? isTopFrame)(window)) return;
   if (!ownsPage(options.descriptor, window.location, getProviderCatalog())) return;
@@ -122,7 +136,7 @@ export async function runBridge(ctx: ContentScriptContext, options: BridgeOption
     createPort: openBridgePort,
     whenShown: () => whenShown(document),
     loadSettings,
-    watchSettings: (listener) => getSettingsItem().watch((value) => listener(parseSettings(value))),
+    watchSettings: watchSettingsWhileValid(ctx),
     onPageHide: (listener) => {
       const onPageHide = () => {
         if (endOnPageHide) listener();
