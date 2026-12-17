@@ -28,6 +28,11 @@ export interface ChromeLaunchOptions {
   askWhereToSave?: boolean;
   /** Headless or not, whatever `E2E_HEADLESS` says. */
   headless?: boolean;
+  /**
+   * A contrast theme's forced colors, as Windows' give them (`--force-high-contrast`). DevTools'
+   * emulated `forced-colors: active` is none: it matches the media query and forces no colour.
+   */
+  forcedColors?: boolean;
 }
 
 /** A 1 kHz sine, 10 s long, which Chrome loops: the tone Firefox's fake microphone plays. */
@@ -96,6 +101,7 @@ export async function launchChrome(options: ChromeLaunchOptions): Promise<Browse
       '--use-fake-device-for-media-stream',
       `--use-file-for-fake-audio-capture=${micToneFile(options.e2eDir)}`,
       '--autoplay-policy=no-user-gesture-required',
+      ...(options.forcedColors ? ['--force-high-contrast'] : []),
     ],
   });
   // The fake pages read the status card through the root the test build hands them.

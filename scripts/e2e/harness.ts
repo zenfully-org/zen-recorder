@@ -952,6 +952,8 @@ export async function launch(
     askWhereToSave?: boolean;
     /** Headless or not, whatever `E2E_HEADLESS` says. */
     headless?: boolean;
+    /** A contrast theme's forced colors: in Chrome its high-contrast mode, in Firefox its override. */
+    forcedColors?: boolean;
   } = {},
 ): Promise<Browser> {
   await holdBrowserLock();
@@ -962,6 +964,7 @@ export async function launch(
       e2eDir: E2E_DIR,
       askWhereToSave: options.askWhereToSave ?? false,
       ...(options.headless === undefined ? {} : { headless: options.headless }),
+      forcedColors: options.forcedColors ?? false,
     });
   }
   // WebDriver BiDi may then reach the browser window (`evaluateInChrome`), as no page can. Firefox
@@ -996,6 +999,9 @@ export async function launch(
       'browser.download.useDownloadDir': options.askWhereToSave !== true,
       'browser.download.alwaysOpenPanel': false,
       'browser.download.manager.showWhenStarting': false,
+      // Settings → Colors → Override the colors specified by the page: Always. Firefox forces its
+      // colours on every page then, and `forced-colors: active` matches, as under a contrast theme.
+      ...(options.forcedColors ? { 'browser.display.document_color_use': 2 } : {}),
       ...options.prefs,
     },
   });

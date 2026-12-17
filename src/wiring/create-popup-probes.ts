@@ -19,7 +19,8 @@ type PageProbe =
   | { pageProbe: 'press-diagnostics' }
   | { pageProbe: 'footer' }
   | { pageProbe: 'text' }
-  | { pageProbe: 'header' };
+  | { pageProbe: 'header' }
+  | { pageProbe: 'switches' };
 
 type ExtensionPage = 'popup' | 'options';
 
@@ -106,6 +107,8 @@ export function createPopupProbes(
     'options:footer': () => askInNewTab('options', { pageProbe: 'footer' }),
     // The Options page's text, once it shows its title.
     'options:text': () => askInNewTab('options', { pageProbe: 'text' }),
+    // The Options page's switches: on or off, and the colours of their tracks and thumbs.
+    'options:switches': () => askInNewTab('options', { pageProbe: 'switches' }),
     // Opens the popup once it shows a card for every meeting tab, and stops its refresh timers,
     // so its cards stay as they were: a click on one then comes before the next refresh would.
     'popup:open-frozen': async () => {
