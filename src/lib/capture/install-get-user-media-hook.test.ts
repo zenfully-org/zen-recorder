@@ -41,6 +41,32 @@ describe('installGetUserMediaHook', () => {
     expect(onMic).not.toHaveBeenCalled();
   });
 
+  it('patches the method where the browser keeps it, so a patch made later on the prototype still runs', async () => {
+    const audio = createFakeMediaStreamTrack({ kind: 'audio' });
+    const stream = new MediaStream([audio]);
+    const original = vi.fn(async () => stream);
+    const prototype: Pick<MediaDevices, 'getUserMedia'> = { getUserMedia: original };
+    const mediaDevices: Pick<MediaDevices, 'getUserMedia'> = Object.create(prototype);
+    const seen: MediaStreamTrack[] = [];
+    const handle = installGetUserMediaHook(mediaDevices, (t) => seen.push(t));
+    // Another extension's script, or a library the page loads, wraps the prototype's method.
+    const hooked = prototype.getUserMedia;
+    const later = vi.fn((constraints?: MediaStreamConstraints) =>
+      hooked.call(mediaDevices, constraints),
+    );
+    prototype.getUserMedia = later;
+    expect(await mediaDevices.getUserMedia({ audio: true })).toBe(stream);
+    expect(later).toHaveBeenCalledWith({ audio: true });
+    expect(original).toHaveBeenCalledWith({ audio: true });
+    expect(seen).toEqual([audio]);
+    expect(Object.hasOwn(mediaDevices, 'getUserMedia')).toBe(false);
+
+    prototype.getUserMedia = hooked;
+    handle.uninstall();
+    expect(prototype.getUserMedia).toBe(original);
+    expect(Object.hasOwn(mediaDevices, 'getUserMedia')).toBe(false);
+  });
+
   it('restores the original on uninstall unless something else replaced it', () => {
     const original = vi.fn(async () => new MediaStream());
     const mediaDevices = createMediaDevices(original);

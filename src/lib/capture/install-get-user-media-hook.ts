@@ -1,8 +1,12 @@
 /**
  * Patches `navigator.mediaDevices.getUserMedia` so we observe the microphone track Meet itself
  * acquired. Recording a clone of that track means we use exactly the device (and the echo
- * cancellation / noise suppression settings) Meet uses, without a second permission prompt.
+ * cancellation / noise suppression settings) Meet uses, without a second permission prompt. The
+ * patch goes where the method lives (`findPropertyOwner`: `MediaDevices.prototype` in a browser),
+ * so a script that patches the prototype later, such as another extension's microphone effect,
+ * still runs.
  */
+import { findPropertyOwner } from './find-property-owner';
 
 export interface GetUserMediaHookHandle {
   uninstall(): void;
@@ -12,6 +16,7 @@ export function installGetUserMediaHook(
   mediaDevices: Pick<MediaDevices, 'getUserMedia'>,
   onMicTrack: (track: MediaStreamTrack) => void,
 ): GetUserMediaHookHandle {
+  const owner = findPropertyOwner(mediaDevices, 'getUserMedia');
   const original = mediaDevices.getUserMedia;
   const patched = new Proxy(original, {
     apply(target, thisArg, args) {
@@ -27,7 +32,7 @@ export function installGetUserMediaHook(
     },
   });
   const define = (value: typeof original) =>
-    Object.defineProperty(mediaDevices, 'getUserMedia', {
+    Object.defineProperty(owner, 'getUserMedia', {
       configurable: true,
       writable: true,
       value,
@@ -35,7 +40,7 @@ export function installGetUserMediaHook(
   define(patched);
   return {
     uninstall: () => {
-      if (mediaDevices.getUserMedia === patched) define(original);
+      if (Reflect.get(owner, 'getUserMedia') === patched) define(original);
     },
   };
 }

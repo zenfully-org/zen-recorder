@@ -93,6 +93,33 @@ describe('installDisplayMediaHook', () => {
     expect(Function.prototype.toString.call(mediaDevices.getDisplayMedia)).toContain('native code');
   });
 
+  it('patches the method where the browser keeps it, so a patch made later on the prototype still runs', async () => {
+    const screen = track('video', 'browser');
+    const getDisplayMedia = vi.fn(async (_options?: object) => stream(screen));
+    const prototype = { getDisplayMedia };
+    const mediaDevices: typeof prototype = Object.create(prototype);
+    const seen: Track[] = [];
+    const hook = installDisplayMediaHook(
+      mediaDevices,
+      (shared) => seen.push(shared),
+      () => undefined,
+    );
+    // Another extension's script, or a library the page loads, wraps the prototype's method.
+    const hooked = prototype.getDisplayMedia;
+    const later = vi.fn((options?: object) => hooked.call(mediaDevices, options));
+    prototype.getDisplayMedia = later;
+    await mediaDevices.getDisplayMedia({ video: true });
+    await vi.waitFor(() => expect(seen).toEqual([screen]));
+    expect(later).toHaveBeenCalledWith({ video: true });
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true });
+    expect(Object.hasOwn(mediaDevices, 'getDisplayMedia')).toBe(false);
+
+    prototype.getDisplayMedia = hooked;
+    hook?.uninstall();
+    expect(prototype.getDisplayMedia).toBe(getDisplayMedia);
+    expect(Object.hasOwn(mediaDevices, 'getDisplayMedia')).toBe(false);
+  });
+
   it('puts the original back on uninstall, unless the page replaced it meanwhile', () => {
     const { getDisplayMedia, mediaDevices, hook } = setup(async () => stream());
     hook?.uninstall();
