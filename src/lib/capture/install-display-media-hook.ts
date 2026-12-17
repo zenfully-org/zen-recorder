@@ -4,9 +4,12 @@
  * started and stopped, which no service's page shows reliably, and the recording takes the sound
  * a share carries (Chrome's "Also share tab audio"), which the others hear. The wrapper is a Proxy over the
  * browser's function, so the page sees the same name, length and native `toString`, and gets the
- * browser's own answer, refusals included. Installed at document_start, before the page's scripts,
- * and after the test builds' stand-in screen, which it then wraps like the browser's own.
+ * browser's own answer, refusals included. It goes where the method lives (`findPropertyOwner`:
+ * `MediaDevices.prototype` in a browser), so a script that patches the prototype later still runs.
+ * Installed at document_start, before the page's scripts, and after the test builds' stand-in
+ * screen, which it then wraps like the browser's own.
  */
+import { findPropertyOwner } from './find-property-owner';
 
 /** A shared track, as far as the hook reads it: the picture's settings name what was shared. */
 interface SharedTrack {
@@ -38,6 +41,7 @@ export function installDisplayMediaHook<Track extends SharedTrack>(
 ): DisplayMediaHookHandle | null {
   const original = mediaDevices?.getDisplayMedia;
   if (mediaDevices === undefined || typeof original !== 'function') return null;
+  const owner = findPropertyOwner(mediaDevices, 'getDisplayMedia');
   const patched = new Proxy(original, {
     apply(target, thisArg, args) {
       const result: Shared<Track> = Reflect.apply(target, thisArg, args);
@@ -55,7 +59,7 @@ export function installDisplayMediaHook<Track extends SharedTrack>(
     },
   });
   const define = (value: typeof original) =>
-    Object.defineProperty(mediaDevices, 'getDisplayMedia', {
+    Object.defineProperty(owner, 'getDisplayMedia', {
       configurable: true,
       writable: true,
       value,
@@ -63,7 +67,7 @@ export function installDisplayMediaHook<Track extends SharedTrack>(
   define(patched);
   return {
     uninstall: () => {
-      if (mediaDevices.getDisplayMedia === patched) define(original);
+      if (Reflect.get(owner, 'getDisplayMedia') === patched) define(original);
     },
   };
 }

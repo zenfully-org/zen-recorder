@@ -3,14 +3,13 @@ import { createFakeCanvas } from '@/test/fakes/create-fake-canvas';
 import { createFakeMediaStreamTrack } from '@/test/fakes/create-fake-media-stream-track';
 import { type DisplayMediaStubDeps, installDisplayMediaStub } from './install-display-media-stub';
 
-function setup(withSound = false) {
+function setup(withSound = false, mediaDevices: DisplayMediaStubDeps['mediaDevices'] = {}) {
   const fake = createFakeCanvas();
   const sound = createFakeMediaStreamTrack({ kind: 'audio', label: 'Tab audio' });
   const track = createFakeMediaStreamTrack({ kind: 'video', label: 'Screen' });
   const captureStream = vi.fn((_fps: number) => new MediaStream([track]));
   Object.defineProperty(fake.canvas, 'captureStream', { value: captureStream });
   const userActivation = { isActive: true };
-  const mediaDevices: DisplayMediaStubDeps['mediaDevices'] = {};
   const deps: DisplayMediaStubDeps = {
     mediaDevices,
     userActivation,
@@ -74,6 +73,18 @@ describe('installDisplayMediaStub', () => {
     const { share } = setup(withSound);
     const stream = await share({ video: true, audio });
     expect(stream.getAudioTracks()).toEqual([]);
+  });
+
+  it("stands in where the browser keeps getDisplayMedia, so the page's later patch of the prototype runs", async () => {
+    const browserShare = async (): Promise<MediaStream> => {
+      throw new DOMException('no screen', 'NotFoundError');
+    };
+    const prototype: DisplayMediaStubDeps['mediaDevices'] = { getDisplayMedia: browserShare };
+    const mediaDevices: DisplayMediaStubDeps['mediaDevices'] = Object.create(prototype);
+    const { track, share } = setup(false, mediaDevices);
+    expect(Object.hasOwn(mediaDevices, 'getDisplayMedia')).toBe(false);
+    expect(prototype.getDisplayMedia).not.toBe(browserShare);
+    expect((await share()).getVideoTracks()).toEqual([track]);
   });
 
   it('refuses a share no click started, as Firefox does', async () => {

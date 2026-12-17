@@ -25,7 +25,11 @@ after an extension update finds the running one through an event it answers
 and the bridge talk over a `MessagePort` the bridge hands the recorder in an event the recorder
 stops before any listener of the page (`src/lib/page/create-page-link.ts`). While the recorder has
 a bridge, a page script that connects too gets nothing: the recorder keeps the bridge that still
-answers it.
+answers it. Its hooks wrap a page API where the browser keeps it, on the prototype
+(`MediaDevices.prototype.getUserMedia`), never as a property of `navigator.mediaDevices` itself
+(`src/lib/capture/find-property-owner.ts`): such a property would hide every later patch of the
+prototype, so another extension's microphone effect, or a library the page loads, would stop
+working once Zen Recorder was installed, and the page would see a property no browser has.
 
 ## The four parts
 

@@ -6,8 +6,10 @@
  * a share starts only from a click (transient user activation). Where the browser shares sound
  * with a screen (Chrome's "Also share tab audio") and the page asks for audio, the share is a tab
  * with its sound, which `createSound` makes. It is installed before every other hook, which then
- * wraps it as it would wrap the browser's own.
+ * wraps it as it would wrap the browser's own, and where the browser keeps the method
+ * (`findPropertyOwner`), so a page's later patch of the prototype runs as with the browser's.
  */
+import { findPropertyOwner } from './find-property-owner';
 
 export interface DisplayMediaStubDeps {
   /** Where the page looks `getDisplayMedia` up: `navigator.mediaDevices`. */
@@ -68,9 +70,13 @@ export function installDisplayMediaStub(deps: DisplayMediaStubDeps): void {
     }, 1000 / FPS);
     return stream;
   };
-  Object.defineProperty(deps.mediaDevices, 'getDisplayMedia', {
-    configurable: true,
-    writable: true,
-    value: share,
-  });
+  Object.defineProperty(
+    findPropertyOwner(deps.mediaDevices, 'getDisplayMedia'),
+    'getDisplayMedia',
+    {
+      configurable: true,
+      writable: true,
+      value: share,
+    },
+  );
 }
