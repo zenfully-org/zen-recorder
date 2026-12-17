@@ -12,6 +12,18 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.10 - 2026-12-17
+
+### Fixed
+
+- In Chrome, a recording whose save was cut short by Chrome stopping the extension's background (a
+  crash of its process) is saved within about half a minute. Before, with no meeting tab open, the
+  file waited until something started the background again: the popup, a meeting, or Chrome's next
+  start. (#413)
+- In Chrome, reloading or updating Zen Recorder while a meeting tab is open no longer leaves an
+  "Extension context invalidated" error per tab on its card in `chrome://extensions`, and the status
+  card of the old version now cleans up after itself in the page. (#414)
+
 ## 0.6.9 - 2026-12-17
 
 ### Fixed
