@@ -31,18 +31,19 @@ describe('createKeepAlive', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('calls the API every 20 s while work runs, and stops once it ended', async () => {
+  it('calls the API as work starts and every 20 s while it runs, and stops once it ended', async () => {
     const { ping, keepAlive } = setup();
     const remux = work<string>();
 
     const held = keepAlive.hold(remux.run);
+    expect(ping).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(61_000);
-    expect(ping).toHaveBeenCalledTimes(3);
+    expect(ping).toHaveBeenCalledTimes(4);
 
     remux.finish('file');
     await expect(held).resolves.toBe('file');
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(ping).toHaveBeenCalledTimes(3);
+    expect(ping).toHaveBeenCalledTimes(4);
   });
 
   it('keeps one timer for overlapping work, until the last of it ended, even in failure', async () => {
@@ -53,17 +54,17 @@ describe('createKeepAlive', () => {
     const one = keepAlive.hold(first.run);
     const two = keepAlive.hold(second.run);
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(ping).toHaveBeenCalledTimes(1);
+    expect(ping).toHaveBeenCalledTimes(2);
 
     first.fail(new Error('remux failed'));
     await expect(one).rejects.toThrow('remux failed');
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(ping).toHaveBeenCalledTimes(2);
+    expect(ping).toHaveBeenCalledTimes(3);
 
     second.finish(2);
     await two;
     await vi.advanceTimersByTimeAsync(40_000);
-    expect(ping).toHaveBeenCalledTimes(2);
+    expect(ping).toHaveBeenCalledTimes(3);
   });
 
   it('shrugs off a call that fails: the work goes on', async () => {

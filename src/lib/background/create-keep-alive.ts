@@ -2,10 +2,12 @@
  * Keeps a background that stops when idle alive while it works alone. Chrome stops an extension's
  * service worker 30 s after its last event or extension API call, whatever its own promises still
  * do, and a remux of an hour of video takes longer without a call. While any work it holds runs,
- * this calls a cheap API every 20 s; a call that fails changes nothing for the work.
+ * this calls the API as the work starts and every 20 s; a call that fails changes nothing for the
+ * work. The call can do more than keep it alive: the background's makes sure the recovery pass
+ * comes back for the work should Chrome stop the worker anyway (a crash of its process).
  */
 export interface KeepAliveDeps<T> {
-  /** A cheap extension API call (`runtime.getPlatformInfo`). */
+  /** A cheap extension API call (one that sets the recovery alarm, `ensureRecoveryBy`). */
   ping: () => Promise<unknown>;
   setInterval: (handler: () => void, ms: number) => T;
   clearInterval: (id: T) => void;
@@ -32,11 +34,13 @@ export function createKeepAlive<T>(deps: KeepAliveDeps<T>): KeepAlive {
   return {
     async hold(work) {
       running++;
-      timer ??= {
-        id: deps.setInterval(() => {
-          deps.ping().catch(() => undefined);
-        }, PING_EVERY_MS),
+      const ping = () => {
+        deps.ping().catch(() => undefined);
       };
+      if (!timer) {
+        ping();
+        timer = { id: deps.setInterval(ping, PING_EVERY_MS) };
+      }
       try {
         return await work();
       } finally {

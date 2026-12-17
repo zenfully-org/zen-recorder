@@ -13,6 +13,7 @@ import type { ObjectUrls } from '@/lib/background/create-offscreen-object-urls';
 import { createRecordingManager } from '@/lib/background/create-recording-manager';
 import { deleteStrayChunks } from '@/lib/background/delete-stray-chunks';
 import { deleteStrayEvents } from '@/lib/background/delete-stray-events';
+import { ensureRecoveryBy } from '@/lib/background/ensure-recovery-by';
 import { finalizeRecording } from '@/lib/background/finalize-recording';
 import { ABANDONED_AFTER_MS } from '@/lib/background/is-abandoned-recording';
 import { recoverOrphans } from '@/lib/background/recover-orphans';
@@ -40,6 +41,8 @@ import { listenForShortcut } from '@/wiring/listen-for-shortcut';
 import { loadRemux } from '@/wiring/load-remux';
 import { TEST_BUILD_TIMINGS } from '@/wiring/test-build-timings';
 
+/** What differs between the browsers, read once (`getPlatform`). */
+const PLATFORM = getPlatform(import.meta.env.BROWSER);
 const RECOVERY_ALARM = 'zen-recorder:recovery';
 /** From a start to the recovery pass: the open meeting tabs claim their recordings again first. */
 const RECOVERY_DELAY_MS = 30_000;
@@ -97,24 +100,43 @@ const planRecoveryPass = (warn: (message: string, detail?: unknown) => void) =>
     warn,
   });
 
+/** The finalize step's remux, loaded when a recording is finalized (`loadRemux`). */
+const remux: Parameters<typeof finalizeRecording>[0]['remux'] = async (blob, mimeType) => {
+  const strategy = pickFinalizeStrategy({ byteSize: blob.size, opfsAvailable: opfsAvailable() });
+  const remuxWebm = await loadRemux();
+  return remuxWebm(blob, mimeType, {
+    strategy,
+    openScratch: () => openScratch(crypto.randomUUID()),
+  });
+};
+
 /**
- * The finalize step's remux, loaded when a recording is finalized (`loadRemux`). A long remux
- * makes no extension call, so a background that stops when idle is kept alive meanwhile.
+ * While a background that stops when idle saves a file, the recovery pass is due within its delay:
+ * Chrome can stop the worker anyway (a crash of its process), and the recording it left
+ * `finalizing` was saved only once something else started the worker again. The call is also what
+ * keeps the worker alive meanwhile (`createKeepAlive`).
  */
-const remuxKeptAlive =
-  (keepAlive: KeepAlive): Parameters<typeof finalizeRecording>[0]['remux'] =>
-  (blob, mimeType) =>
-    keepAlive.hold(async () => {
-      const strategy = pickFinalizeStrategy({
-        byteSize: blob.size,
-        opfsAvailable: opfsAvailable(),
-      });
-      const remuxWebm = await loadRemux();
-      return remuxWebm(blob, mimeType, {
-        strategy,
-        openScratch: () => openScratch(crypto.randomUUID()),
-      });
-    });
+const comeBackForTheSave = (warn: (message: string, detail?: unknown) => void) => () =>
+  ensureRecoveryBy(
+    {
+      scheduledAt: async () => (await browser.alarms.get(RECOVERY_ALARM))?.scheduledTime,
+      scheduleAt: (when) => browser.alarms.create(RECOVERY_ALARM, { when }),
+      warn,
+    },
+    Date.now() + timings.recoveryDelayMs,
+  );
+
+/**
+ * The finalize, held by the keep-alive from its first read of the chunks to the saved file: a long
+ * remux makes no extension call, and a background that stops when idle stops meanwhile.
+ */
+const finalizeKeptAlive = (
+  keepAlive: KeepAlive,
+  deps: Parameters<typeof finalizeRecording>[0],
+): ReturnType<typeof finalizeRecording> => {
+  const finalize = finalizeRecording(deps);
+  return (recordingId, options) => keepAlive.hold(() => finalize(recordingId, options));
+};
 
 /**
  * Every file is saved through this one queue: two downloads of the same new name at the same moment
@@ -147,9 +169,6 @@ const notifySaved = (info: { filename: string; recovered: boolean }) =>
 export default defineBackground({
   type: 'module',
   main() {
-    const { objectUrls, keepAlive, decode, watchOpenTabs, copyChunks } = createBackgroundPlatform(
-      getPlatform(import.meta.env.BROWSER),
-    );
     const diagnostics = createDiagnosticsLog({
       load: async () => (await browser.storage.local.get('diagnostics'))['diagnostics'],
       save: (entries) => browser.storage.local.set({ diagnostics: entries }),
@@ -160,8 +179,9 @@ export default defineBackground({
       console.warn(`[zen-recorder] ${message}`, detail ?? '');
       note('warn', detail === undefined ? message : `${message} ${String(detail)}`);
     };
+    const platform = createBackgroundPlatform(PLATFORM, comeBackForTheSave(warn));
 
-    const queuedSave = createDownloadsSave(objectUrls);
+    const queuedSave = createDownloadsSave(platform.objectUrls);
     // A test build (`pnpm build:e2e`) lets the end-to-end run inject faults and read the background
     // through probes. The bundler replaces the condition with a constant, so a release build has
     // none of it.
@@ -175,11 +195,11 @@ export default defineBackground({
     // A saved recording's meeting notes, written after it, on a queue of their own.
     const notes = createBackgroundNotes({ store, events, loadSettings, save, warn });
 
-    const finalize = finalizeRecording({
+    const finalize = finalizeKeptAlive(platform.keepAlive, {
       store,
-      copyChunks,
+      copyChunks: platform.copyChunks,
       loadSettings,
-      remux: remuxKeptAlive(keepAlive),
+      remux,
       save,
       onSaved: (info) => {
         note('info', `saved ${info.filename} (${info.chunkCount} chunks, ${info.byteSize} bytes)`);
@@ -222,7 +242,7 @@ export default defineBackground({
       },
       setTimeout: (handler, ms) => setTimeout(handler, ms),
       warn,
-      ...(decode ? { decode } : {}),
+      ...(platform.decode ? { decode: platform.decode } : {}),
     });
 
     browser.runtime.onConnect.addListener((port) => {
@@ -270,7 +290,7 @@ export default defineBackground({
           diagnostics,
           closedTabs,
           events,
-          objectUrls,
+          objectUrls: platform.objectUrls,
           pressShortcut,
           ...scratch,
         }),
@@ -281,7 +301,7 @@ export default defineBackground({
     browser.runtime.onInstalled.addListener(() => {
       void navigator.storage?.persist?.().catch(() => undefined);
     });
-    watchOpenTabs(() => manager.tabs().map((tab) => tab.tabId), warn);
+    platform.watchOpenTabs(() => manager.tabs().map((tab) => tab.tabId), warn);
     note('info', `background started (${browser.runtime.getManifest().version})`);
     console.info('[zen-recorder] background ready');
   },

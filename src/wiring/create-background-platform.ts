@@ -161,7 +161,14 @@ const matchClients = async (): Promise<readonly unknown[]> => {
   return Array.isArray(found) ? found : [];
 };
 
-export function createBackgroundPlatform(platform: Platform): BackgroundPlatform {
+/**
+ * `whileWorking` is the keep-alive's call as held work starts and every 20 s while it runs: an
+ * extension API call, which keeps the worker alive and can make sure the work is come back for.
+ */
+export function createBackgroundPlatform(
+  platform: Platform,
+  whileWorking: () => Promise<unknown>,
+): BackgroundPlatform {
   const objectUrls: ObjectUrls =
     platform.objectUrls === 'offscreen'
       ? createOffscreenObjectUrls({
@@ -183,7 +190,7 @@ export function createBackgroundPlatform(platform: Platform): BackgroundPlatform
         };
   const keepAlive: KeepAlive = platform.backgroundStopsWhenIdle
     ? createKeepAlive({
-        ping: () => browser.runtime.getPlatformInfo(),
+        ping: whileWorking,
         setInterval: (handler, ms) => setInterval(handler, ms),
         clearInterval: (id) => clearInterval(id),
       })
