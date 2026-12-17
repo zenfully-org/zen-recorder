@@ -12,6 +12,20 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.9 - 2026-12-17
+
+### Fixed
+
+- Under a contrast theme (Windows' contrast themes, or the browser's setting to override the page's
+  colors), the switches on the Settings page show whether they are on. Before, on and off looked the
+  same. (#409)
+- With a large font size in the browser's settings, the popup shows the meeting's title and a
+  recording's state whole, moving what no longer fits to the next line. Before, the title could
+  shrink to one letter and the state to none. (#410)
+- A screen reader names each setting on the Settings page, and reads its hint. Before, it announced
+  only "switch, on" or a menu's value, without saying which setting. A click on a setting's name
+  now reaches its control too. (#411)
+
 ## 0.6.8 - 2026-12-17
 
 ### Fixed
