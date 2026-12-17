@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import forceCloseDatabase from 'fake-indexeddb/lib/forceCloseDatabase';
+import { deleteDB, openDB } from 'idb';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RecordingMeta } from '@/lib/types';
+import { captureOpenedDatabases } from '@/test/capture-opened-databases';
 import { type ChunkStore, openChunkStore } from './open-chunk-store';
 
 function meta(id: string, startedAt: number): RecordingMeta {
@@ -19,7 +22,10 @@ let counter = 0;
 let store: ChunkStore;
 
 describe('openChunkStore', () => {
-  afterEach(async () => store.close());
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await store.close();
+  });
 
   it('stores, updates, lists (newest first) and deletes recordings', async () => {
     store = openChunkStore(`test-${++counter}`);
@@ -91,6 +97,36 @@ describe('openChunkStore', () => {
     });
     await store.deleteRecording('r1');
     expect(await store.countChunks('r1')).toBe(0);
+  });
+
+  it('stores again after the browser closed its connection, as Chrome does when a write fails on a full disk', async () => {
+    const opened = captureOpenedDatabases();
+    store = openChunkStore(`test-${++counter}`);
+    await store.putRecording(meta('a', 1));
+    const [first] = opened;
+    if (!first) throw new Error('the store opened no connection');
+    forceCloseDatabase(first);
+    await store.putRecording(meta('b', 2));
+    await store.putChunk({
+      recordingId: 'b',
+      seq: 0,
+      blob: new Blob(['x']),
+      byteLength: 1,
+      receivedAt: 3,
+    });
+    expect((await store.listRecordings()).map((m) => m.id)).toEqual(['b', 'a']);
+    expect(await store.countChunks('b')).toBe(1);
+    expect(opened).toHaveLength(2);
+  });
+
+  it('opens the database again after an open that failed', async () => {
+    const name = `test-${++counter}`;
+    (await openDB(name, 2)).close();
+    store = openChunkStore(name);
+    await expect(store.putRecording(meta('a', 1))).rejects.toThrow(/version/i);
+    await deleteDB(name);
+    await store.putRecording(meta('a', 1));
+    expect((await store.listRecordings()).map((m) => m.id)).toEqual(['a']);
   });
 
   it('close is safe to call twice and reopens lazily', async () => {

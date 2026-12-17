@@ -1,6 +1,8 @@
+import forceCloseDatabase from 'fake-indexeddb/lib/forceCloseDatabase';
 import { openDB } from 'idb';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MeetingEvent } from '@/lib/types';
+import { captureOpenedDatabases } from '@/test/capture-opened-databases';
 import { startEvent } from '@/test/notes/start-event';
 import { openChunkStore } from './open-chunk-store';
 import { type EventStore, openEventStore } from './open-event-store';
@@ -16,7 +18,22 @@ const open = () => {
 };
 
 describe('openEventStore', () => {
-  afterEach(async () => store.close());
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await store.close();
+  });
+
+  it('stores again after the browser closed its connection, as Chrome does when a write fails on a full disk', async () => {
+    const opened = captureOpenedDatabases();
+    const events = open();
+    await events.putBatch('r1', [event(0)], 5_000);
+    const [first] = opened;
+    if (!first) throw new Error('the store opened no connection');
+    forceCloseDatabase(first);
+    await events.putBatch('r1', [event(1)], 6_000);
+    expect((await events.getEvents('r1')).map((row) => row.seq)).toEqual([0, 1]);
+    expect(opened).toHaveLength(2);
+  });
 
   // A batch sent again (an ack that came late, a bridge reload) leaves one row per seq.
   it('stores each seq of a recording once, in seq order', async () => {

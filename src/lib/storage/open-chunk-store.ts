@@ -2,8 +2,9 @@
  * IndexedDB persistence for recordings (metadata) and their chunks (Blobs). In Firefox, Blobs in
  * IndexedDB are file-backed, so assembling a multi-hour recording never copies bytes into JS heap.
  */
-import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
+import { type DBSchema, openDB } from 'idb';
 import type { RecordingMeta } from '@/lib/types';
+import { createReopeningConnection } from './create-reopening-connection';
 
 export interface StoredChunk {
   recordingId: string;
@@ -38,18 +39,18 @@ interface Schema extends DBSchema {
 const DB_VERSION = 1;
 
 export function openChunkStore(name = 'zen-recorder'): ChunkStore {
-  let db: Promise<IDBPDatabase<Schema>> | null = null;
-  const open = (): Promise<IDBPDatabase<Schema>> => {
-    db ??= openDB<Schema>(name, DB_VERSION, {
+  const connection = createReopeningConnection((onTerminated) =>
+    openDB<Schema>(name, DB_VERSION, {
       upgrade(database) {
         const recordings = database.createObjectStore('recordings', { keyPath: 'id' });
         recordings.createIndex('byStartedAt', 'startedAt');
         const chunks = database.createObjectStore('chunks', { keyPath: ['recordingId', 'seq'] });
         chunks.createIndex('byRecording', 'recordingId');
       },
-    });
-    return db;
-  };
+      terminated: onTerminated,
+    }),
+  );
+  const open = connection.get;
 
   const deleteChunks = async (recordingId: string): Promise<void> => {
     const tx = (await open()).transaction('chunks', 'readwrite');
@@ -110,10 +111,6 @@ export function openChunkStore(name = 'zen-recorder'): ChunkStore {
       return ids;
     },
     deleteChunks,
-    async close() {
-      if (!db) return;
-      (await db).close();
-      db = null;
-    },
+    close: connection.close,
   };
 }
