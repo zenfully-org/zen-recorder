@@ -43,6 +43,8 @@ interface BackgroundProbeDeps {
   events: EventStore;
   /** Where the background makes the object URLs it downloads from (`createBackgroundPlatform`). */
   objectUrls: ObjectUrls;
+  /** What the keyboard shortcut runs: CDP's key events never reach Chrome's shortcuts. */
+  pressShortcut: () => Promise<void>;
 }
 
 export interface BackgroundTestBuild {
@@ -262,6 +264,11 @@ export function createBackgroundTestBuild(base: ChunkStore, save: SaveBlob): Bac
       // The keys the browser gave the manifest's commands: a browser leaves a suggested key it
       // keeps for itself unassigned, without a word.
       commands: () => browser.commands.getAll(),
+      // The shortcut's command, as the browser runs it: a run in Chrome cannot press it.
+      'shortcut:press': async () => {
+        await deps.pressShortcut();
+        return { pressed: true };
+      },
       // What the popup's Diagnostics button copies: the test browser cannot open the popup.
       diagnostics: () => deps.diagnostics.list(),
       opfs: () => probeOpfs(deps),
