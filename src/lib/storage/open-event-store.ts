@@ -5,8 +5,9 @@
  * records nothing at all. Each event is kept once, keyed by its recording and seq, so a batch sent
  * again stores nothing twice.
  */
-import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
+import { type DBSchema, openDB } from 'idb';
 import type { MeetingEvent } from '@/lib/types';
+import { createReopeningConnection } from './create-reopening-connection';
 
 interface StoredMeetingEvent {
   recordingId: string;
@@ -38,16 +39,16 @@ interface Schema extends DBSchema {
 const DB_VERSION = 1;
 
 export function openEventStore(name = 'zen-recorder-events'): EventStore {
-  let db: Promise<IDBPDatabase<Schema>> | null = null;
-  const open = (): Promise<IDBPDatabase<Schema>> => {
-    db ??= openDB<Schema>(name, DB_VERSION, {
+  const connection = createReopeningConnection((onTerminated) =>
+    openDB<Schema>(name, DB_VERSION, {
       upgrade(database) {
         const events = database.createObjectStore('events', { keyPath: ['recordingId', 'seq'] });
         events.createIndex('byRecording', 'recordingId');
       },
-    });
-    return db;
-  };
+      terminated: onTerminated,
+    }),
+  );
+  const open = connection.get;
 
   return {
     async putBatch(recordingId, events, receivedAt) {
@@ -76,9 +77,6 @@ export function openEventStore(name = 'zen-recorder-events'): EventStore {
       const ids = await (await open()).getAllKeysFromIndex('events', 'byRecording');
       return [...new Set(ids.map(([recordingId]) => recordingId))];
     },
-    async close() {
-      if (db) (await db).close();
-      db = null;
-    },
+    close: connection.close,
   };
 }
