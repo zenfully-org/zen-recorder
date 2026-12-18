@@ -41,17 +41,11 @@ import {
   waitForNewRecording,
   watchToasts,
 } from './harness';
+import { holdAudio } from './hold-audio';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
 import { readStatusCard } from './read-status-card';
 import { meetingUrl } from './targets';
 import { waitForEveryTrack } from './wait-for-every-track';
-
-declare global {
-  interface Window {
-    /** Lets every audio context the page made since the hold run, as an audio output would. */
-    __e2eReleaseAudio?: () => void;
-  }
-}
 
 /** The words of the Diagnostics line, the card, the toast, the popup and the badge's title. */
 const LINE = /the audio has not started/;
@@ -75,33 +69,6 @@ const popupSchema = z.object({ cards: z.array(z.string()) });
 
 const readPage = async (page: Page) =>
   pageSchema.parse(await page.evaluate(() => window.__zenRecorderPage?.snapshot()));
-
-/**
- * Every audio context the page makes from now on stays suspended, as in a browser that can open no
- * audio output, until `__e2eReleaseAudio` lets them go. The class is anonymous, and no function is
- * declared inside `evaluate`: the e2e run's compiler names them with a helper the page lacks.
- */
-async function holdAudio(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const Original = window.AudioContext;
-    const held: AudioContext[] = [];
-    const hold = { on: true };
-    window.AudioContext = class extends Original {
-      constructor(options?: AudioContextOptions) {
-        super(options);
-        held.push(this);
-        void this.suspend();
-      }
-      override resume(): Promise<void> {
-        return hold.on ? Promise.resolve() : super.resume();
-      }
-    };
-    window.__e2eReleaseAudio = () => {
-      hold.on = false;
-      for (const context of held) void Original.prototype.resume.call(context);
-    };
-  });
-}
 
 /** The page's Diagnostics lines from `since` on that match `pattern`. */
 const linesMatching = async (page: Page, since: number, pattern: RegExp): Promise<string[]> =>

@@ -1,19 +1,23 @@
 /**
- * E2e scenario 133, run against every provider's fixture page on Chrome: the extension is reloaded
- * while a meeting tab records, as the reload icon in chrome://extensions does after the person
- * unzipped a new version over its folder, and chrome://extensions lists no error of the
- * extension's afterwards.
+ * E2e scenario 133, run against every provider's fixture page on Chrome: a recording whose page
+ * logs a warning, then the extension reloaded while it records, as the reload icon in
+ * chrome://extensions does after the person unzipped a new version over its folder, and
+ * chrome://extensions lists nothing of the extension's afterwards.
  *
  * Chrome lists an extension's errors on its card in chrome://extensions with developer mode on,
- * which loading the GitHub build needs. At a reload or an update it invalidates the content
- * scripts' context in every open tab and runs their teardown, where the storage API throws: the
- * status card's teardown threw "Extension context invalidated" from its settings listener and
- * stopped there, one error per open meeting tab on the card, and the rest of it never ran (the old
- * card's `pagehide` listener stayed in the page). The scenario turns developer mode on and clears
- * the extension's errors, records, reloads the extension, waits for the new status card to show the
- * recording, hangs up, closes the tab, and wants no error listed, nor the warning of a teardown
- * step that failed. The list holds the content scripts' warnings too, so a busy machine's (the
- * video rate lowered) may be there: they are the recorder's own, and Diagnostics have them.
+ * which loading the GitHub build needs, and the warnings and errors its content scripts write to
+ * the console as well. Two things put them there:
+ *   - At a reload or an update, Chrome invalidates the content scripts' context in every open tab
+ *     and runs their teardown, where the storage API throws: the status card's teardown threw
+ *     "Extension context invalidated" from its settings listener and stopped there, one error per
+ *     open meeting tab, and the rest of it never ran (the old card's `pagehide` listener stayed).
+ *   - The status card echoes the page's Diagnostics lines to the console, and wrote a warning at
+ *     the console's warning level: a busy machine's "video rate lowered", the audio not started.
+ *     Those are faults the recorder noticed and handled, listed as the extension's failures.
+ * The scenario turns developer mode on and clears the extension's errors, holds the page's audio
+ * as a browser with no audio output does until the page warns that the audio has not started,
+ * lets it go, reloads the extension, waits for the new status card to show the recording, hangs
+ * up, closes the tab, and wants nothing listed.
  *
  * Firefox skips it: it tears an old content script's context down without running its teardown,
  * and it has no such list.
@@ -30,11 +34,14 @@ import {
   waitFor,
   waitForNewRecording,
 } from './harness';
+import { holdAudio } from './hold-audio';
 import type { ScenarioContext, ScenarioRegistration } from './order-scenarios';
 import { meetingUrl } from './targets';
 import { waitForEveryTrack } from './wait-for-every-track';
 
 const RuntimeErrors = z.array(z.object({ severity: z.string(), message: z.string() }));
+/** The page's snapshot says so while a recording with video has had no audio for a few seconds. */
+const NoAudio = z.object({ noAudio: z.boolean().optional() });
 
 /** Runs `expression` in chrome://extensions, where `chrome.developerPrivate` is. */
 async function onExtensionsPage(browser: Browser, expression: string): Promise<unknown> {
@@ -69,7 +76,7 @@ export async function scenarioReloadLeavesNoError({
   target,
 }: ScenarioContext): Promise<void> {
   console.log(
-    `▶ ${target.id} scenario 133: the extension reloaded mid-recording → no error on chrome://extensions`,
+    `▶ ${target.id} scenario 133: a page warning, then the extension reloaded mid-recording → nothing on chrome://extensions`,
   );
   if (E2E_BROWSER !== 'chrome') {
     console.log(
@@ -85,8 +92,18 @@ export async function scenarioReloadLeavesNoError({
       `chrome.developerPrivate.deleteExtensionErrors({ extensionId: '${id}' })`,
     );
     const page = await openMeeting(browser, meetingUrl(target));
+    await holdAudio(page);
     await page.click('#start');
     const recording = await waitFor('a recording', () => currentRecordingId(page), 30_000);
+    await waitFor(
+      'the page to warn that the audio has not started',
+      async () =>
+        NoAudio.parse(await page.evaluate(() => window.__zenRecorderPage?.snapshot())).noAudio ===
+          true || null,
+      20_000,
+    );
+    await page.evaluate(() => window.__e2eReleaseAudio?.());
+    console.log('  the page warned that the audio had not started; the audio let go');
     await waitForEveryTrack(page, recording);
     await onExtensionsPage(
       browser,
@@ -102,13 +119,13 @@ export async function scenarioReloadLeavesNoError({
     await page.evaluate(() => window.__fixture.hangup());
     await waitForNewRecording(before);
     await page.close();
-    const errors = (await listedErrors(browser, id)).filter(
-      (error) => error.severity === 'ERROR' || error.message.includes('teardown'),
+    const errors = await listedErrors(browser, id);
+    console.log(
+      `  chrome://extensions lists ${errors.length} error(s) or warning(s) of the extension`,
     );
-    console.log(`  chrome://extensions lists ${errors.length} error(s) of the extension`);
     if (errors.length > 0)
       throw new Error(
-        `chrome://extensions lists errors of the extension: ${errors
+        `chrome://extensions lists errors or warnings of the extension: ${errors
           .map((error) => `${error.severity} ${error.message}`)
           .join('; ')}`,
       );
