@@ -19,6 +19,12 @@
  * lets it go, reloads the extension, waits for the new status card to show the recording, hangs
  * up, closes the tab, and wants nothing listed.
  *
+ * It leaves the extension on for the scenarios after it. Chrome turns off an unpacked extension
+ * when developer mode goes off ("Developer Mode Off. Some extensions were disabled."), unless
+ * DevTools loaded it, as the run does. The reload from chrome://extensions loads it again as one
+ * the person loaded, so turning developer mode off again left it off, and the next scenario's page
+ * had no recorder. The scenario loads it through DevTools again first, and checks it is on.
+ *
  * Firefox skips it: it tears an old content script's context down without running its teardown,
  * and it has no such list.
  */
@@ -28,6 +34,7 @@ import { chromeExtensionId } from '../build/get-browser-manifest';
 import {
   currentRecordingId,
   E2E_BROWSER,
+  EXTENSION_DIR,
   listWebm,
   openMeeting,
   overlayState,
@@ -40,6 +47,10 @@ import { meetingUrl } from './targets';
 import { waitForEveryTrack } from './wait-for-every-track';
 
 const RuntimeErrors = z.array(z.object({ severity: z.string(), message: z.string() }));
+const ExtensionState = z.object({
+  state: z.string(),
+  disableReasons: z.record(z.string(), z.boolean()),
+});
 /** The page's snapshot says so while a recording with video has had no audio for a few seconds. */
 const NoAudio = z.object({ noAudio: z.boolean().optional() });
 
@@ -69,6 +80,19 @@ async function listedErrors(browser: Browser, id: string): Promise<z.infer<typeo
         info.runtimeErrors.map((error) => ({ severity: error.severity, message: error.message })))`,
     ),
   );
+}
+
+/** Whether the extension is on, and what keeps it off when it is not. */
+async function extensionState(browser: Browser, id: string): Promise<string> {
+  const { state, disableReasons } = ExtensionState.parse(
+    await onExtensionsPage(
+      browser,
+      `chrome.developerPrivate.getExtensionInfo('${id}').then((info) =>
+        ({ state: info.state, disableReasons: info.disableReasons }))`,
+    ),
+  );
+  const reasons = Object.keys(disableReasons).filter((reason) => disableReasons[reason]);
+  return reasons.length > 0 ? `${state} (${reasons.join(', ')})` : state;
 }
 
 export async function scenarioReloadLeavesNoError({
@@ -130,8 +154,12 @@ export async function scenarioReloadLeavesNoError({
           .join('; ')}`,
       );
   } finally {
+    await browser.installExtension(EXTENSION_DIR);
     await setDeveloperMode(browser, false);
   }
+  const state = await extensionState(browser, id);
+  if (state !== 'ENABLED')
+    throw new Error(`the extension is off once developer mode is off again: ${state}`);
 }
 
 export const registration = {
