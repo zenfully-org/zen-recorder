@@ -4,7 +4,7 @@
  * the `Encoder` plus a few knobs for the overlay and adaptive downgrades.
  */
 import { type AudioTap, type AudioTapDeps, createAudioTap } from '@/lib/page/create-audio-tap';
-import { createByteBatcher } from '@/lib/page/create-byte-batcher';
+import { type ByteBatcher, createByteBatcher } from '@/lib/page/create-byte-batcher';
 import type { EncodedChunk, Encoder } from '@/lib/page/create-media-recorder-encoder';
 import { createWebCodecsEncoder } from '@/lib/page/create-webcodecs-encoder';
 import type { ChunkPayload } from '@/lib/types';
@@ -21,6 +21,7 @@ import {
   type FoundTiles,
   type SourceSnapshot,
 } from '@/lib/video/create-tile-compositor';
+import type { VideoEncoderClaim } from '@/lib/video/create-watched-video-encoder';
 import { drawCompositeFrame } from '@/lib/video/draw-composite-frame';
 import { layoutTiles } from '@/lib/video/layout-tiles';
 import type { VideoPlan } from '@/lib/video/pick-video-plan';
@@ -51,6 +52,12 @@ export interface VideoRecorderDeps {
    * (`Platform.throttlesHiddenTimers`).
    */
   wakeOnAudioClock?: boolean;
+  /**
+   * Gives the video track to the page's own encoder (`registerWatchedVideoEncoder`), which
+   * replaces a browser encoder that stops answering, with the configuration Mediabunny chose and
+   * what the encoder borrows of the recording: its clock and its Diagnostics.
+   */
+  claimVideoEncoder?: (config: VideoEncoderConfig, claim: VideoEncoderClaim) => void;
 }
 
 export interface VideoRecorder {
@@ -114,6 +121,57 @@ function createPageAudioTap(
   });
 }
 
+/** Cuts the file's bytes into chunks of at most 1 MiB, on the page's timers. */
+function createPageBatcher(
+  deps: VideoRecorderDeps,
+  now: () => number,
+  { maxMs, mimeType }: { maxMs: number; mimeType: string },
+  onChunk: (chunk: EncodedChunk) => void,
+): ByteBatcher {
+  const { win } = deps;
+  return createByteBatcher({
+    maxBytes: MAX_CHUNK_BYTES,
+    maxMs,
+    mimeType,
+    ...(deps.payload ? { payload: deps.payload } : {}),
+    setTimeout: (handler, ms) => win.setTimeout(handler, ms),
+    clearTimeout: (id) => win.clearTimeout(id),
+    now,
+    onChunk,
+  });
+}
+
+/**
+ * Calls `handler` every `ms` on the page's timers, and also on the audio graph's clock where the
+ * browser slows a hidden page's timers down (`wakeOnAudioClock`); returns what stops both.
+ */
+function everyOnPageClocks(deps: VideoRecorderDeps, ms: number, handler: () => void): () => void {
+  const { win } = deps;
+  const id = win.setInterval(handler, ms);
+  const stopWakes = deps.wakeOnAudioClock ? wakeOnAudioClock(deps.context, ms, handler) : null;
+  return () => {
+    win.clearInterval(id);
+    stopWakes?.();
+  };
+}
+
+/** The claim of the page's own video encoder, bound to this recording; none without one. */
+function claimOf(
+  deps: VideoRecorderDeps,
+  now: () => number,
+): { claimVideoEncoder: (config: VideoEncoderConfig) => void } | Record<string, never> {
+  const claim = deps.claimVideoEncoder;
+  if (!claim) return {};
+  return {
+    claimVideoEncoder: (config) =>
+      claim(config, {
+        every: (ms, handler) => everyOnPageClocks(deps, ms, handler),
+        now,
+        onLog: (message) => deps.onLog?.(message),
+      }),
+  };
+}
+
 export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
   const { win, plan } = deps;
   const now = () => win.performance.now();
@@ -167,21 +225,12 @@ export function createVideoRecorder(deps: VideoRecorderDeps): VideoRecorder {
         heard = true;
         onSamples(samples);
       }),
-    createBatcher: ({ maxMs, mimeType }, onChunk) =>
-      createByteBatcher({
-        maxBytes: MAX_CHUNK_BYTES,
-        maxMs,
-        mimeType,
-        ...(deps.payload ? { payload: deps.payload } : {}),
-        setTimeout: (handler, ms) => win.setTimeout(handler, ms),
-        clearTimeout: (id) => win.clearTimeout(id),
-        now,
-        onChunk,
-      }),
+    createBatcher: (options, onChunk) => createPageBatcher(deps, now, options, onChunk),
     now,
     onChunk: deps.onChunk,
     onError: deps.onError,
     ...(deps.onLog ? { onLog: deps.onLog } : {}),
+    ...claimOf(deps, now),
   });
   return {
     encoder,

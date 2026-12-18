@@ -21,6 +21,7 @@ import { toMeetingLocation } from '@/lib/providers/to-meeting-location';
 import type { MeetingProvider, ProviderDescriptor } from '@/lib/providers/types';
 import { exposePageSession } from '@/wiring/expose-page-session';
 import { playTone } from '@/wiring/play-tone';
+import { registerWatchedVideoEncoder } from '@/wiring/register-watched-video-encoder';
 
 export interface PageRecorderOptions {
   descriptor: ProviderDescriptor;
@@ -69,6 +70,9 @@ export function runPageRecorder(options: PageRecorderOptions): void {
     );
     const addModule =
       typeof window.AudioWorklet === 'function' ? window.AudioWorklet.prototype.addModule : null;
+    // The video track's encoder: the page's own, which replaces a browser encoder that stops
+    // answering (Chrome's, once its GPU process crashed).
+    const claimVideoEncoder = registerWatchedVideoEncoder(window);
     const tap = {
       moduleFile,
       processorTime: platform.processorTime,
@@ -102,6 +106,7 @@ export function runPageRecorder(options: PageRecorderOptions): void {
           ...input,
           tap,
           wakeOnAudioClock: platform.throttlesHiddenTimers,
+          claimVideoEncoder,
         }),
       startedLate,
     });

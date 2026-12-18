@@ -64,6 +64,12 @@ export interface WebCodecsEncoderDeps {
    * file is tagged with; without it, the tag is the encoder's own report.
    */
   canvasColour?: VideoColorSpaceInit;
+  /**
+   * Hands the configuration Mediabunny chose for the video track to the page's own encoder, which
+   * then encodes the track (`registerWatchedVideoEncoder`); without it, Mediabunny's wrapper of
+   * the browser's encoder does.
+   */
+  claimVideoEncoder?: (config: VideoEncoderConfig) => void;
 }
 
 interface Session {
@@ -91,12 +97,15 @@ const CLOCK_LOG_MS = 60_000;
  * The video track's encoder. The muxer tags the file with the colour space of the first packet's
  * metadata, which Firefox fills with BT.709 whatever matrix converted the canvas: given the
  * conversion (`canvasColour`), the hook names it instead, in the object the muxer reads next.
+ * Mediabunny names the configuration it chose right before it picks an encoder for it, so a claim
+ * made then gives the track to the page's own encoder.
  */
 function createVideoSource(
   plan: VideoPlan,
   keyFrameInterval: number,
-  canvasColour: VideoColorSpaceInit | undefined,
+  deps: Pick<WebCodecsEncoderDeps, 'canvasColour' | 'claimVideoEncoder'>,
 ): VideoSampleSource {
+  const { canvasColour, claimVideoEncoder } = deps;
   return new VideoSampleSource({
     codec: plan.codec,
     bitrate: plan.bitsPerSecond,
@@ -106,6 +115,7 @@ function createVideoSource(
     onEncodedPacket: (_packet, meta) => {
       if (meta?.decoderConfig && canvasColour) meta.decoderConfig.colorSpace = canvasColour;
     },
+    ...(claimVideoEncoder ? { onEncoderConfig: claimVideoEncoder } : {}),
   });
 }
 
@@ -326,7 +336,7 @@ export function createWebCodecsEncoder(deps: WebCodecsEncoderDeps): Encoder {
           new WritableStream<Uint8Array>({ write: (bytes) => batcher.write(bytes) }),
         ),
       });
-      const video = createVideoSource(plan, timesliceSeconds, deps.canvasColour);
+      const video = createVideoSource(plan, timesliceSeconds, deps);
       const audio = new AudioSampleSource({ codec: 'opus', bitrate: options.audioBitsPerSecond });
       // The muxer rounds every video timestamp to this rate's grid, the one `grid` places frames on.
       output.addVideoTrack(video, { frameRate: plan.fps });

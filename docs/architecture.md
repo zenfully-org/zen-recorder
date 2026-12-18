@@ -47,7 +47,7 @@ The entrypoints only wire modules together. The logic lives in `src/lib`, one fu
 | `providers/` | The contract every meeting service implements, and one folder per service (`meet/`, `zoom/`, `teams/`). |
 | `capture/` | Hooks for WebRTC, `getUserMedia`, audio that plays through media elements, and `getDisplayMedia` (the user's own screen share, for the notes, on every service). |
 | `page/` | The page session, the lifecycle reducer, the mixer, the audio tap and clocks, the encoders, the meeting events (`createNotesTracker`), and the senders that deliver chunks and events until acked (`createAckedSender`). |
-| `video/` | Finding, laying out and drawing the video tiles; the adaptive frame rate. |
+| `video/` | Finding, laying out and drawing the video tiles; the adaptive frame rate; the video track's encoder, which replaces a browser encoder that stops answering (`createWatchedVideoEncoder`). |
 | `bridge/`, `messaging/`, `protocol/` | The bridge, the Port to the background, and the zod parsers for every message. |
 | `background/`, `storage/`, `finalize/` | The recording manager, the IndexedDB chunk store and event store (`openEventStore`), building and saving the file, and writing its meeting notes (`createNotesWriter`). |
 | `notes/` | The meeting notes format: its schema, the builder from what the background stored, the renderer and the parser. |
@@ -314,6 +314,21 @@ carries out the effects it returns. The statuses are `idle → waiting → recor
   failed" instead of looking ready to record, and the toolbar badge shows "!".
   The new one starts at once, even while the extension has not taken the failed one's chunks yet,
   and it is audio only when the video failed.
+- **A video encoder that stops answering:** when Chrome's GPU process crashes (after a graphics
+  driver update or reset, for one), the page's `VideoEncoder` keeps the frames it was handed
+  around the crash, never outputs one again and never reports an error. Mediabunny waits on it,
+  so the video stopped, the muxer held the audio for video that never came, and Stop waited for
+  good on the encoder's flush. So the video track is encoded by the page's own encoder
+  (`createWatchedVideoEncoder`, registered with Mediabunny as a custom encoder for the
+  configuration a recording claims, so the check of what the browser can encode still asks the
+  browser). It looks about once a second, on the recording's clocks (the page's timers, and the
+  audio graph's where the browser slows a hidden page's timers down): a browser encoder that holds
+  frames, or owes a flush, and handed none out for three looks and 3 s is closed, and a new one,
+  configured alike, takes the next frame as a key frame, in the same file. The frames the old one
+  held are lost. The fourth that stops answering in one recording is an encoder failure (above).
+  A codec Chrome reclaims from a page in the background is replaced at the next frame, as
+  Mediabunny's own wrapper does. The encoder never rejects a call: Mediabunny skips every later
+  call after a rejection, its close included.
 - **A call at an address the provider does not know:** the provider reads the user let into a
   call, but no meeting id, as Meet's did when Meet began opening some meetings at a new address.
   The page is no meeting to the reducer, so nothing records, automatically or on Record. The page
