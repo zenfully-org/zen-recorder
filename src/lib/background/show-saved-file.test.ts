@@ -36,4 +36,28 @@ describe('showSavedFile', () => {
     );
     expect(downloads.revealed).toEqual(['/downloads']);
   });
+
+  it('opens the download folder and says why when the browser found the file gone', async () => {
+    // Chrome's `downloads.show` does nothing at all, and says nothing, for a download whose file
+    // it found moved, renamed or deleted (`CanShowInFolder`); its list says so with `exists`.
+    const downloads = createFakeDownloads();
+    const { filename } = await save(downloads, 'zen-recorder/standup.webm');
+    downloads.moveFile(filename, '/downloads/zen-recorder/standup (renamed).webm');
+    downloads.checkFiles();
+    await expect(showSavedFile(filename, downloads.showDeps)).rejects.toThrow(
+      'the file is no longer where it was saved (it was moved, renamed or deleted), so the ' +
+        'download folder opened instead. It was saved as /downloads/zen-recorder/standup.webm',
+    );
+    expect(downloads.revealed).toEqual(['/downloads']);
+  });
+
+  it('leaves a file the browser still counts as there to the browser', async () => {
+    // A browser looks at the disk again only now and then, so its list can name a file the person
+    // just moved; asked to show it, Chrome and Firefox open the folder it was in.
+    const downloads = createFakeDownloads();
+    const { filename } = await save(downloads, 'zen-recorder/standup.webm');
+    downloads.moveFile(filename, '/downloads/zen-recorder/standup (renamed).webm');
+    await showSavedFile(filename, downloads.showDeps);
+    expect(downloads.revealed).toEqual(['/downloads/zen-recorder/standup.webm']);
+  });
 });
