@@ -9,10 +9,13 @@
  *
  * A script of the page notes every `<audio>` element played with a stream, and whether the
  * recorder played it: in a stack the page reads, Firefox names the frames of a MAIN-world content
- * script `<anonymous code>`, and the fake page's own frames by its URL. On the Meet and Teams pages,
- * whose remote audio is a WebRTC track, the page then stops its own elements, so the recorder's
- * graph is the track's only consumer. On Zoom's, the element is how the remote audio exists at
- * all, and the recorder captures what it plays: it keeps playing.
+ * script `<anonymous code>`, and the fake page's own frames by its URL. Where the remote audio is a
+ * WebRTC track, the page then stops its own elements, so the recorder's graph is the track's only
+ * consumer. It is on the Meet and Teams pages, and on Zoom's in Chrome, where the real client
+ * receives the voices as WebRTC tracks too. Zoom's client in Firefox decodes them itself, and the
+ * element is how the remote audio exists at all: the recorder captures what it plays, and it keeps
+ * playing. The scenario wants the fake Zoom page to take the way the real client takes in the
+ * browser, so the run tests the path people's calls take.
  *
  * Chrome hears a remote WebRTC track in Web Audio only while a media element plays it (crbug
  * 121673), so there the recorder plays each track it mixes on a muted element of its own, and the
@@ -39,6 +42,22 @@ import { meetingUrl } from './targets';
 const REMOTE_TONE_HZ = 440;
 /** The tone through the mixer sits around -15 dBFS; the band without it stays below -55. */
 const TONE_FLOOR_DB = -40;
+
+/** How the other participants' voice reaches the page: a WebRTC track, or decoded by the page. */
+type FarEnd = 'webrtc-track' | 'worklet';
+
+declare module './harness' {
+  interface FixtureApi {
+    /** The fake Zoom page's: how its far end's voice reaches it. */
+    farEnd?(): FarEnd;
+  }
+}
+
+/** The way Zoom's real client takes the voices in each browser (seen live in both). */
+const ZOOM_FAR_END: Record<typeof E2E_BROWSER, FarEnd> = {
+  firefox: 'worklet',
+  chrome: 'webrtc-track',
+};
 
 export async function scenarioRemoteAudioWithoutSinks({
   browser,
@@ -70,9 +89,18 @@ export async function scenarioRemoteAudioWithoutSinks({
   await page.click('#start');
   await waitFor('recording started', () => recordingStarted(page), 20_000);
   const startedAt = Date.now();
+  const farEnd: FarEnd =
+    target.id === 'zoom'
+      ? await page.evaluate(() => window.__fixture.farEnd?.() ?? 'worklet')
+      : 'webrtc-track';
+  if (target.id === 'zoom' && farEnd !== ZOOM_FAR_END[E2E_BROWSER]) {
+    throw new Error(
+      `the fake page's far end is ${farEnd}, where Zoom's client in ${E2E_BROWSER} takes ${ZOOM_FAR_END[E2E_BROWSER]}`,
+    );
+  }
   await sleep(3_000);
   const stoppedByPage =
-    target.id === 'zoom'
+    farEnd === 'worklet'
       ? 0
       : await page.evaluate(() => {
           const played: unknown = Reflect.get(window, '__e2ePlayed');
@@ -99,12 +127,12 @@ export async function scenarioRemoteAudioWithoutSinks({
   const level = toneLevel(file, REMOTE_TONE_HZ, pageQuietFromS + 1, pageQuietFromS + 3);
   console.log(`  saved: ${path.basename(file)} → ${describeWebm(info)}`);
   console.log(
-    `  elements the recorder played: ${sinks}; elements of the page stopped: ${stoppedByPage}; remote tone ${level.toFixed(1)} dBFS from ${(pageQuietFromS + 1).toFixed(1)} s`,
+    `  far end: ${farEnd}; elements the recorder played: ${sinks}; elements of the page stopped: ${stoppedByPage}; remote tone ${level.toFixed(1)} dBFS from ${(pageQuietFromS + 1).toFixed(1)} s`,
   );
   if (E2E_BROWSER === 'firefox' && sinks > 0) {
     throw new Error(`the recorder played ${sinks} media element(s) of its own`);
   }
-  if (E2E_BROWSER === 'chrome' && target.id !== 'zoom' && sinks === 0) {
+  if (E2E_BROWSER === 'chrome' && farEnd === 'webrtc-track' && sinks === 0) {
     throw new Error('the recorder played no element for the remote track, which Chrome needs');
   }
   if (!(level > TONE_FLOOR_DB)) {

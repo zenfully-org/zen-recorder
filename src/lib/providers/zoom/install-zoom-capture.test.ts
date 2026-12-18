@@ -259,3 +259,23 @@ describe('installZoomCapture', () => {
     expect(capture.userLeft()).toBe(false);
   });
 });
+
+describe('installZoomCapture with WebRTC audio, as Chrome gets it', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('counts once the voices the client both receives and plays, and keeps them once it stops playing them', () => {
+    const page = createFakeMediaCaptureWindow();
+    const capture = installZoomCapture(page.win, createListener().listener);
+    const voices = createFakeMediaStreamTrack({ id: 'rtc-voices' });
+    page.openConnection().emitTrack(voices);
+    const audio = page.createAudio();
+    audio.srcObject = new MediaStream([voices]);
+    vi.advanceTimersByTime(500);
+    expect(capture.remoteAudioTracks()).toEqual([voices]);
+    audio.srcObject = null;
+    vi.advanceTimersByTime(500);
+    expect(capture.remoteAudioTracks()).toEqual([voices]);
+    capture.uninstall();
+  });
+});

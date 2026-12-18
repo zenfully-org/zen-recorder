@@ -1,15 +1,17 @@
 /**
- * Zoom's capture. The web client sends and receives media over data channels (or WebSockets where
- * WebRTC is switched off) and decodes it in WASM, so its peer connections carry no remote tracks:
- * the remote audio is the stream it plays through a detached `<audio>` element. The peer
- * connections still say whether the call is connected. The client closes them with `close()`,
- * which fires no event, so they are polled.
+ * Zoom's capture. The web client takes the other participants' voices one of two ways, which Zoom
+ * picks by server flags per browser and device: it receives them over a data channel (or a
+ * WebSocket where WebRTC is switched off) and decodes them in WASM, so its peer connections carry
+ * no remote track, as in Firefox; or it receives them as WebRTC tracks of its peer connections, as
+ * in Chrome. Either way it plays them through detached `<audio>` elements. Both captures run, and
+ * a track that both see counts once. The peer connections also say whether the call is connected.
+ * The client closes them with `close()`, which fires no event, so they are polled.
  *
  * Leaving is a page navigation about a second after the user confirmed it, with the meeting UI
  * unchanged until then. The capture therefore watches for the click on the confirmation button
  * and reports the call as left as soon as the connections are closed after it. Closed connections
  * alone are not the end: the client also drops and reopens them when the network hiccups.
- * Verified live in Firefox on 2026-10-01.
+ * Verified live in Firefox on 2026-10-01, and the voices' path in Chrome 159 on 2026-12-18.
  *
  * The client's microphone test opens a second microphone and stops it again without an event; the
  * page session goes back to the microphone that is still open (`createMicWatcher`).
