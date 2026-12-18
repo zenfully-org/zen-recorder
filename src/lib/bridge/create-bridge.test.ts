@@ -325,7 +325,7 @@ describe('createBridge', () => {
     // With the announcement the bridge relayed: it may have gone while the Port was down.
     expect(port.ends).toEqual([{ ...ended, started: announced }]);
     expect(overlay.updates).toEqual([snap]);
-    expect(logs).toEqual(['warn: careful']);
+    expect(logs).toEqual(['info: warn: careful']);
     expect(bridge.getSnapshot()).toEqual(snap);
   });
 
@@ -548,6 +548,24 @@ describe('createBridge', () => {
     expect(removePageRestored).toHaveBeenCalled();
     bridge.dispose();
   });
+});
+
+describe("createBridge, the page's log lines", () => {
+  it.each([
+    { level: 'info', echoed: 'info: listening' },
+    { level: 'warn', echoed: 'info: warn: listening' },
+    { level: 'error', echoed: 'info: error: listening' },
+  ] as const)(
+    'echoes a page line of level $level to the console as information, naming its level, and sends it on as it came',
+    async ({ level, echoed }) => {
+      const { bridge, page, port, logs, flush } = setup();
+      await bridge.start();
+      await page.sendMessage('page:log', { level, message: 'listening' });
+      await flush();
+      expect(logs).toEqual([echoed]);
+      expect(port.sent).toContainEqual({ type: 'log', log: { level, message: 'listening' } });
+    },
+  );
 });
 
 describe('createBridge, its teardown', () => {

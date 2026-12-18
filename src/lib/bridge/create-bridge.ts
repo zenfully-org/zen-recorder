@@ -89,11 +89,17 @@ function toPageConfig(settings: Settings, bridgeId: string): PageConfig {
   };
 }
 
-/** Writes a page's log line to the bridge's console and sends it on to the background. */
+/**
+ * Writes a page's log line to the bridge's console and sends it on to the background, where
+ * Diagnostics keep its level. The console gets it as information, its level named in the text:
+ * Chrome lists a content script's warnings and errors on the extension's card in
+ * chrome://extensions as if the extension had failed, and these are what the recorder noticed and
+ * handled (a busy machine, no audio yet).
+ */
 function relayLog(data: unknown, port: BackgroundPort, log: BridgeDeps['log']): void {
   const parsed = parsePageLog(data);
   if (!parsed) return;
-  log[parsed.level](parsed.message);
+  log.info(parsed.level === 'info' ? parsed.message : `${parsed.level}: ${parsed.message}`);
   port.send({ type: 'log', log: parsed });
 }
 
