@@ -12,6 +12,17 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.11 - 2026-12-18
+
+### Fixed
+
+- In Chrome, the card of Zen Recorder in `chrome://extensions` no longer lists the warnings a
+  recording notices and handles, such as a busy machine lowering the video's frame rate or a tab whose
+  sound has not started yet, as if the extension had failed. They stay in Diagnostics. (#416)
+- In Chrome, **Show file** in the popup opens the download folder for a recording whose file was
+  moved, renamed or deleted, and says that the file is no longer where it was saved, with the path it
+  had. It did nothing before, once Chrome had noticed the file was gone. (#417)
+
 ## 0.6.10 - 2026-12-17
 
 ### Fixed
