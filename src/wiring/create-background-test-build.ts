@@ -233,12 +233,14 @@ function downloadProbes(
 ): Probes {
   return {
     'downloads:forget-newest': () => forgetNewestDownload(store),
-    // Firefox's download list as the extension sees it in this browser session.
+    // The browser's download list as the extension sees it in this browser session, with whether
+    // the browser last found each file on disk (Chrome looks again at a search, every 10 s at most).
     'downloads:list': async () => ({
       downloads: (await browser.downloads.search({})).map((item) => ({
         id: item.id,
         filename: item.filename,
         state: item.state,
+        exists: item.exists,
       })),
     }),
     'downloads:save-other': () => saveOtherDownload(objectUrls),

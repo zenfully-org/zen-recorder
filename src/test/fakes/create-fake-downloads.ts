@@ -22,6 +22,9 @@
  *   - `show(id)` reveals the download's file and `showDefaultFolder()` the Downloads folder, both
  *     noted in `revealed`; `show` throws `Invalid download id N` for an id the session does not
  *     hold.
+ *   - `exists` is what the browser last saw on disk: true once the download completes, and
+ *     looked at again only by `checkFiles()` (Firefox's `Download.refresh()`, Chrome's file check
+ *     at a `search`, at most every 10 s). `moveFile` moves a file as the person does, unseen.
  *   - `download()` saves `%` as `_`, and refuses a name Firefox's own sanitizer would change
  *     (Linux rules: Windows also refuses its device names). It throws `filename must not contain
  *     illegal characters` and creates nothing.
@@ -56,6 +59,10 @@ export interface FakeDownloads {
   finishWrites(): void;
   /** The browser restarts: the next session lists the unfinished downloads only, from id 1. */
   restart(): void;
+  /** The person moves or renames a file on disk; the browser does not see it yet. */
+  moveFile(from: string, to: string): void;
+  /** The browser looks at the disk again: each finished download's `exists`. */
+  checkFiles(): void;
 }
 
 interface Clash {
@@ -68,6 +75,8 @@ interface Item {
   state: DownloadProgress['state'];
   error?: DownloadProgress['error'];
   clash?: Clash;
+  /** Whether the file was on disk when the browser last looked. */
+  exists: boolean;
 }
 
 /** `base.ext` → `base(1).ext`, `base(2).ext`… until the name is free (`createNiceUniqueFile`). */
@@ -139,6 +148,7 @@ export function createFakeDownloads(options: FakeDownloadsOptions = {}): FakeDow
       if (item.clash) item.clash.finished = true;
       files.set(item.target, blob);
       item.state = 'complete';
+      item.exists = true;
     };
     if (options.holdWrites) heldWrites.push(write);
     else setTimeout(write, writeMs);
@@ -156,7 +166,13 @@ export function createFakeDownloads(options: FakeDownloadsOptions = {}): FakeDow
           matches(query.filename, item.target) &&
           matches(query.url, item.url),
       )
-      .map(([id, item]) => ({ id, state: item.state, filename: item.target, error: item.error }));
+      .map(([id, item]) => ({
+        id,
+        state: item.state,
+        filename: item.target,
+        error: item.error,
+        exists: item.exists,
+      }));
 
   const deps: DownloadsDeps = {
     async download({ url, filename, conflictAction }) {
@@ -172,7 +188,7 @@ export function createFakeDownloads(options: FakeDownloadsOptions = {}): FakeDow
         files.set(target, new Blob([]));
       }
       const id = nextId++;
-      const item: Item = { url, target, state: 'in_progress' };
+      const item: Item = { url, target, state: 'in_progress', exists: false };
       items.set(id, item);
       start(item, blob);
       return id;
@@ -224,6 +240,17 @@ export function createFakeDownloads(options: FakeDownloadsOptions = {}): FakeDow
       items.clear();
       nextId = 1;
       for (const item of unfinished) items.set(nextId++, item);
+    },
+    moveFile(from, to) {
+      const blob = files.get(from);
+      if (!blob) throw new Error(`fake downloads: no file ${from}`);
+      files.delete(from);
+      files.set(to, blob);
+    },
+    checkFiles() {
+      for (const item of items.values()) {
+        if (item.state === 'complete') item.exists = files.has(item.target);
+      }
     },
   };
 }
