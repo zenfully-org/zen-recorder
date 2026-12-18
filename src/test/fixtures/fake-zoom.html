@@ -44,10 +44,11 @@
     <div id="root"></div>
     <div id="notes">
       <p>
-        Mimics what the real client does in Firefox: the meeting URL is set from the preview screen
-        on, media connects before admission, peer connections carry only data channels, the remote
-        audio leaves an AudioWorklet through a <code>MediaStreamAudioDestinationNode</code> into an
-        <code>&lt;audio&gt;</code> that is not in the document, every tile is painted by a worker
+        Mimics what the real client does: the meeting URL is set from the preview screen on, media
+        connects before admission, peer connections carry data channels, the remote audio plays
+        through an <code>&lt;audio&gt;</code> that is not in the document (in Firefox it leaves an
+        AudioWorklet through a <code>MediaStreamAudioDestinationNode</code>; in Chrome, where the
+        client takes WebRTC audio, it is a track the peer connection receives), every tile is painted by a worker
         into one canvas in the shadow root of <code>&lt;video-player-container&gt;</code>, muting
         only changes the audio button, and leaving is a click on the confirmation button, followed
         by closed connections and, about a second later, a page navigation. Opened at
@@ -62,7 +63,7 @@
         id&gt;</code>, where the user is a webinar's attendee: the toolbar has no participant
         counter and the audio button no microphone icon, the header no topic, and the tab is
         titled after the session from the start (a saved page, 2026-12-10). The fake still opens
-        the microphone there, since its remote voice is made from it.
+        the microphone there, as the client does to join audio.
       </p>
       <pre id="log"></pre>
     </div>
@@ -99,7 +100,7 @@
         console.log('[fixture]', ...args);
       };
       const root = document.getElementById('root');
-      const state = { joined: false, sharing: false, muted: false, peers: [], micStream: null, audio: null, keepAlive: null, contexts: [], stage: null, share: null, inMeeting: 0, waiting: 0, colourBars: false, ownShare: null, painter: null };
+      const state = { joined: false, sharing: false, muted: false, peers: [], farEnd: null, micStream: null, audio: null, keepAlive: null, contexts: [], stage: null, share: null, inMeeting: 0, waiting: 0, colourBars: false, ownShare: null, painter: null };
       /** The event the fake lobby's sessions belong to. */
       const LOBBY_EVENT_ID = 'Zk3vQm8xTnWp2Lr7Yc1Hgg';
       const SELF_NAME = 'Fixture User';
@@ -538,8 +539,18 @@
 
       // ── media ───────────────────────────────────────────────────────────────────────────────────
       /**
-       * Two connected peer connections that carry nothing but a data channel, like the client's.
-       * Where WebRTC is switched off the client opens none and holds the call over WebSockets.
+       * Whether the client takes the remote audio as WebRTC tracks rather than decoding it from a
+       * data channel itself. Zoom picks it by server flags: in Firefox by one of its own, off by
+       * default, elsewhere by the kind of device (its media script, web client 7.2.10). Seen live:
+       * the data channel in Firefox (2026-10-01), WebRTC audio in Chrome 159 (2026-12-18).
+       */
+      const WEBRTC_AUDIO = !/\bFirefox\//.test(navigator.userAgent);
+
+      /**
+       * Two connected peer connections with a data channel, like the client's; with WebRTC audio,
+       * `a` also receives the other participants' voice as a track, there from the answer on and
+       * silent until `b` sends it. Where WebRTC is switched off the client opens none and holds
+       * the call over WebSockets.
        * `a` is the client's, with its candidate pool; `b` stands for Zoom's end and has none:
        * Chrome now and then leaves an answering connection with a pool gathering without a single
        * candidate, extension or not, and the pair stays "new": on a loaded machine 15 joins in 100
@@ -552,12 +563,15 @@
         const b = new RTCPeerConnection();
         state.peers = [a, b];
         a.createDataChannel('ZoomWebclientAudioDataChannel', { ordered: false, maxRetransmits: 0 });
+        if (WEBRTC_AUDIO) state.farEnd = a.addTransceiver('audio', { direction: 'recvonly' }).receiver.track;
         a.addEventListener('icecandidate', (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {}));
         b.addEventListener('icecandidate', (e) => e.candidate && a.addIceCandidate(e.candidate).catch(() => {}));
         a.addEventListener('connectionstatechange', () => log('peer connection', a.connectionState));
+        a.addEventListener('track', (e) => log('remote track:', e.track.kind));
         const offer = await a.createOffer();
         await a.setLocalDescription(offer);
         await b.setRemoteDescription(offer);
+        for (const transceiver of b.getTransceivers()) transceiver.direction = 'sendonly';
         const answer = await b.createAnswer();
         await b.setLocalDescription(answer);
         await a.setRemoteDescription(answer);
@@ -583,20 +597,48 @@
       // and the call's own worklet must still play.
       const FixtureAudioWorkletNode = window.AudioWorkletNode;
 
-      /** "Join Audio by Computer": worklet → MediaStreamAudioDestinationNode → detached <audio>. */
-      async function joinAudio() {
-        const context = new AudioContext();
-        state.contexts.push(context);
+      /** The client decodes the voices itself: worklet → MediaStreamAudioDestinationNode. */
+      async function decodedVoices(context) {
         await context.audioWorklet.addModule(URL.createObjectURL(new Blob([REMOTE_VOICE], { type: 'text/javascript' })));
         const worklet = new FixtureAudioWorkletNode(context, 'fixture-remote-voice', { numberOfInputs: 1, numberOfOutputs: 1 });
         context.createMediaStreamSource(state.micStream).connect(worklet);
         const destination = context.createMediaStreamDestination();
         worklet.connect(destination);
+        return destination.stream;
+      }
+
+      /** Zoom's end sends the other participants' voice over WebRTC: here a 440 Hz tone. */
+      async function sendVoicesFromFarEnd() {
+        const context = new AudioContext();
+        state.contexts.push(context);
+        const destination = context.createMediaStreamDestination();
+        const tone = new OscillatorNode(context, { frequency: 440 });
+        tone.connect(new GainNode(context, { gain: 0.3 })).connect(destination);
+        tone.start();
+        const [sender] = state.peers[1].getSenders();
+        await sender.replaceTrack(destination.stream.getAudioTracks()[0]);
+      }
+
+      /**
+       * "Join Audio by Computer": the voices play through a detached <audio>, either the track the
+       * peer connection receives (WebRTC audio) or what the client decoded itself.
+       */
+      async function joinAudio() {
+        const context = new AudioContext();
+        state.contexts.push(context);
+        let voices;
+        if (state.farEnd) {
+          await sendVoicesFromFarEnd();
+          voices = new MediaStream([state.farEnd]);
+        } else {
+          voices = await decodedVoices(context);
+        }
         const audio = document.createElement('audio'); // never added to the document
         audio.autoplay = true;
-        audio.srcObject = destination.stream;
+        audio.srcObject = voices;
         await audio.play().catch((e) => log('audio play failed', e.message));
         state.audio = audio;
+        log(`audio joined: the voices ${state.farEnd ? 'arrive as a WebRTC track' : 'are decoded by a worklet'}`);
 
         // The client's silent keep-alive element.
         const silence = context.createBufferSource();
@@ -733,6 +775,8 @@
           log(`stage painter busy ${busyMs} ms every ${everyMs} ms for ${forMs} ms`);
         },
         tileCount: () => document.querySelectorAll('#meeting-app video-player').length,
+        /** How the other participants' voice reaches the page: as a WebRTC track, or decoded by a worklet. */
+        farEnd: () => (state.farEnd ? 'webrtc-track' : 'worklet'),
         /** Runs a background diagnostic through the extension's e2e debug bridge. */
         probe: (name) =>
           new Promise((resolve) => {

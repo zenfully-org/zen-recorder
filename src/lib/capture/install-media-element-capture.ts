@@ -1,7 +1,7 @@
 /**
  * The media-element capture source: remote audio is whatever the page plays through an `<audio>` or
- * `<video>` element fed by a `MediaStream`. Services that decode audio themselves (Zoom: WASM
- * workers, an AudioWorklet and a `MediaStreamAudioDestinationNode`) have no remote WebRTC tracks;
+ * `<video>` element fed by a `MediaStream`. Services that decode audio themselves (Zoom in Firefox:
+ * WASM workers, an AudioWorklet and a `MediaStreamAudioDestinationNode`) have no remote WebRTC tracks;
  * the stream they hand to a media element is the only place the call's audio exists as a track.
  * The elements are often not in the document, so they cannot be found by a query: the `srcObject`
  * setter is patched instead, and the elements it saw are re-read on a timer.
