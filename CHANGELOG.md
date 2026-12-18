@@ -12,6 +12,15 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.12 - 2026-12-18
+
+### Fixed
+
+- In Chrome, a recording no longer stops storing, with Stop stuck on "Stopping" and no file saved,
+  when the browser's graphics process restarts mid-call (after a graphics driver update or reset,
+  for one): the video stands still for a few seconds and the recording goes on in the same file,
+  its sound throughout. (#422)
+
 ## 0.6.11 - 2026-12-18
 
 ### Fixed
