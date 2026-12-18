@@ -25,7 +25,9 @@ Chrome loads it from a folder.
 1. Download `zen-recorder-<version>-chrome.zip` below and unzip it into a folder you keep. Chrome
    loads the extension from that folder every time it starts, so do not delete it.
 2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and
-   choose the folder.
+   choose the folder. Leave **Developer mode** on: recent versions of Chrome turn off an extension
+   loaded from a folder while it is off ("Developer Mode Off. Some extensions were disabled."), and
+   Zen Recorder then records nothing until you turn Developer mode on again.
 3. Pin Zen Recorder from the puzzle-piece menu if you want its toolbar button in view.
 
 **Updates are not automatic in Chrome.** For a new version, unzip its file over the same folder,
