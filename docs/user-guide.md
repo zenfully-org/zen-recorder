@@ -315,6 +315,10 @@ Zen Recorder is built never to lose a meeting. Audio and video are kept every fe
   new file.
 - An encoder that fails four times in a row is not restarted again: the status card and the popup
   say "Recording failed", the toolbar button shows **!** on amber, and Record tries again.
+- In Chrome, a restart of the browser's graphics process (after a graphics driver update or reset,
+  for one) can leave the video encoder holding frames without a word. The video then stands still
+  for a few seconds and goes on in the same file, with a new encoder; the sound goes on throughout.
+  Diagnostics say "went on with a new one".
 
 ### A full disk, or a disabled add-on
 

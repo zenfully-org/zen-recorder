@@ -72,7 +72,10 @@ The end-to-end run exercises them.
 
 Each file under `src/lib` exports one function (types may come with it) and has a test file of the
 same name next to it: `parse-settings.ts` and `parse-settings.test.ts`. There are no classes and no
-inheritance. `pnpm check:conventions` checks all three.
+inheritance. `pnpm check:conventions` checks all three. The one class outside `src/lib` is where a
+library takes nothing else: Mediabunny accepts a custom video encoder only as a subclass of its
+`CustomVideoEncoder`, so `src/wiring/register-watched-video-encoder.ts` holds a shell of one that
+hands every call to a closure in `src/lib`, where the logic and its tests are.
 
 The style is functional, without being strict about it:
 

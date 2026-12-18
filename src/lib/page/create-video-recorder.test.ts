@@ -2,6 +2,7 @@ import { VideoSampleSource } from 'mediabunny';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findMeetTiles } from '@/lib/providers/meet/find-meet-tiles';
 import type { VideoTile } from '@/lib/types';
+import type { VideoEncoderClaim } from '@/lib/video/create-watched-video-encoder';
 import type { VideoPlan } from '@/lib/video/pick-video-plan';
 import { createFakeAudioContext } from '@/test/fakes/create-fake-audio-context';
 import { createFakeCanvas } from '@/test/fakes/create-fake-canvas';
@@ -37,6 +38,7 @@ function setup(
     /** The page's intervals wake once a second, as Chrome's do in a hidden, silent page. */
     throttledTimers?: boolean;
     wakeOnAudioClock?: boolean;
+    claims?: { config: VideoEncoderConfig; claim: VideoEncoderClaim }[];
   } = {},
 ) {
   vi.useFakeTimers();
@@ -100,6 +102,12 @@ function setup(
     ...(options.payload ? { payload: options.payload } : {}),
     ...(options.canvasColour ? { canvasColour: options.canvasColour } : {}),
     ...(options.wakeOnAudioClock ? { wakeOnAudioClock: true } : {}),
+    ...(options.claims
+      ? {
+          claimVideoEncoder: (config: VideoEncoderConfig, claim: VideoEncoderClaim) =>
+            options.claims?.push({ config, claim }),
+        }
+      : {}),
   });
   return { recorder, fake, tile, chunks, errors, logs, context };
 }
@@ -272,6 +280,36 @@ describe('createVideoRecorder', () => {
   });
 });
 
+describe('createVideoRecorder with the page own video encoder', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("gives that encoder the video track's configuration, the recording's clock and its Diagnostics", async () => {
+    const claims: { config: VideoEncoderConfig; claim: VideoEncoderClaim }[] = [];
+    const { recorder, logs } = setup({ claims });
+    recorder.encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(
+      claims.map(({ config }) => [config.codec, config.width, config.height, config.bitrate]),
+    ).toEqual([['vp8', 640, 360, 500_000]]);
+    const claim = claims[0]?.claim;
+    if (!claim) throw new Error('no claim');
+    claim.onLog('a line of the encoder');
+    expect(logs).toContain('a line of the encoder');
+    expect(claim.now()).toBe(Date.now());
+    const handler = vi.fn();
+    const stop = claim.every(1_000, handler);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(handler).toHaveBeenCalledTimes(3);
+    stop();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(handler).toHaveBeenCalledTimes(3);
+    await recorder.encoder.stop();
+  });
+});
+
 describe('createVideoRecorder where the browser throttles a hidden page timers', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -296,6 +334,38 @@ describe('createVideoRecorder where the browser throttles a hidden page timers',
     // Three seconds at 10 fps; the timers alone would give three ticks.
     expect(recorder.stats().ticks).toBeGreaterThanOrEqual(28);
     expect(recorder.stats().encoded).toBe(recorder.stats().ticks);
+    await recorder.encoder.stop();
+  });
+
+  it("wakes the page's own video encoder on the audio graph where the page timers wake once a second", async () => {
+    const claims: { config: VideoEncoderConfig; claim: VideoEncoderClaim }[] = [];
+    const { recorder, context } = setup({
+      withLog: false,
+      throttledTimers: true,
+      wakeOnAudioClock: true,
+      claims,
+    });
+    recorder.encoder.start(new MediaStream(), { audioBitsPerSecond: 64_000, timesliceMs: 1000 });
+    const render = async (ms: number) => {
+      for (let i = 0; i < ms / 25; i++) {
+        context.workletNodes[0]?.render(new Float32Array(1200));
+        await vi.advanceTimersByTimeAsync(25);
+      }
+    };
+    await render(500);
+    const claim = claims[0]?.claim;
+    if (!claim) throw new Error('no claim');
+    // Without a Diagnostics log, a line goes nowhere.
+    claim.onLog('a line nobody reads');
+    const handler = vi.fn();
+    const stop = claim.every(250, handler);
+    await render(2_000);
+    // Two seconds of 250 ms; the timers alone would wake it twice.
+    expect(handler.mock.calls.length).toBeGreaterThanOrEqual(7);
+    stop();
+    const calls = handler.mock.calls.length;
+    await render(2_000);
+    expect(handler).toHaveBeenCalledTimes(calls);
     await recorder.encoder.stop();
   });
 });
