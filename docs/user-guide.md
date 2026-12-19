@@ -351,6 +351,13 @@ save fails, and the meeting tab's error message, the popup's row and Diagnostics
 download folder is the cause. Fix the folder, then press **Retry save** in the popup: the
 recording is kept until it is saved. Chrome may ask where to save the file instead.
 
+### A browser that may not download
+
+A Chrome that your organisation manages can forbid every download, and so can a parent's
+controls. The save then fails, and the meeting tab's error message, the popup's row and
+Diagnostics say that a policy of the browser blocks it. Ask whoever manages the browser to allow
+downloads, then press **Retry save** in the popup: the recording is kept until it is saved.
+
 ### A recording without sound
 
 A recording's sound, the call's and your microphone's, goes through Firefox's own audio, which

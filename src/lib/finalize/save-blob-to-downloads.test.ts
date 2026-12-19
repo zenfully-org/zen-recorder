@@ -212,6 +212,16 @@ describe('saveBlobToDownloads when the download fails', () => {
       message:
         'download failed: the file is too large for the disk the download folder is on (FILE_TOO_LARGE); choose a download folder on another disk, then Retry save',
     },
+    // Chrome blocks every download under its DownloadRestrictions policy, and a supervised
+    // profile's under its filter ("blocked due to local policy", Chromium's
+    // download_interrupt_reason_values.h); the chunks stay for Retry save once it allows them.
+    {
+      name: 'blocked by a policy of the browser',
+      answers: [[{ id: 7, state: 'interrupted', filename: '', error: 'FILE_BLOCKED' }]],
+      settlesAtMs: 0,
+      message:
+        'download blocked: a policy of this browser forbids downloads (FILE_BLOCKED); ask whoever manages the browser to allow them, then Retry save',
+    },
     {
       name: 'interrupted later, without a reason',
       answers: [[inProgress], [{ id: 7, state: 'interrupted', filename: '' }]],

@@ -68,6 +68,10 @@ const MEND_FOLDER = 'check that the folder exists and can be written to, then Re
  *   cancels the download; so does Cancel in either browser's download list.
  * - The download folder or its disk. Firefox reports every failure of the file as `FILE_FAILED`
  *   (Gecko's `ext-downloads.js`); Chrome reports the more precise reasons too.
+ * - A policy of the browser. Chrome blocks every download under its `DownloadRestrictions` policy
+ *   (a managed browser) and a supervised profile's under its filter: "blocked due to local
+ *   policy" (Chromium's `download_interrupt_reason_values.h`). Whoever manages the browser can
+ *   allow them, and Retry save then saves.
  *
  * Any other reason is passed on as it is.
  */
@@ -95,6 +99,10 @@ const INTERRUPTIONS = new Map([
   [
     'FILE_TOO_LARGE',
     'download failed: the file is too large for the disk the download folder is on (FILE_TOO_LARGE); choose a download folder on another disk, then Retry save',
+  ],
+  [
+    'FILE_BLOCKED',
+    'download blocked: a policy of this browser forbids downloads (FILE_BLOCKED); ask whoever manages the browser to allow them, then Retry save',
   ],
 ]);
 
