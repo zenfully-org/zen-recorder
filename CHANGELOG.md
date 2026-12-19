@@ -12,6 +12,15 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.13 - 2026-12-19
+
+### Fixed
+
+- In Chrome, a recording whose save a policy of the browser blocks (a Chrome a company manages can
+  forbid every download) now says so in the popup, the meeting tab's error message and Diagnostics,
+  and to ask whoever manages the browser to allow downloads, then press Retry save: they showed only
+  `download interrupted: FILE_BLOCKED`. (#424)
+
 ## 0.6.12 - 2026-12-18
 
 ### Fixed
