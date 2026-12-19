@@ -77,6 +77,15 @@ describe('parseTabSnapshot', () => {
     expect(parseTabSnapshot(valid)).not.toHaveProperty('noAudio');
   });
 
+  it('accepts a microphone the browser ended, with no other open', () => {
+    const lost = { ...valid, micLabel: null, micLost: true } as const;
+    expect(parseTabSnapshot(lost)).toEqual(lost);
+  });
+
+  it('leaves the lost microphone out of a snapshot from a page session older than it', () => {
+    expect(parseTabSnapshot(valid)).not.toHaveProperty('micLost');
+  });
+
   it.each(['zoom', 'teams'] as const)('accepts a snapshot from %s', (provider) => {
     expect(parseTabSnapshot({ ...valid, provider })).toEqual({ ...valid, provider });
   });
@@ -105,6 +114,7 @@ describe('parseTabSnapshot', () => {
     ['an unknown address, said otherwise', { ...valid, unknownAddress: false }],
     ['missing audio, said otherwise', { ...valid, noAudio: false }],
     ['a reload needed, said otherwise', { ...valid, reloadNeeded: false }],
+    ['a lost microphone, said otherwise', { ...valid, micLost: false }],
     ['missing field', { ...valid, title: undefined }],
     ['not an object', 'x'],
   ])('rejects %s', (_label, input) => {

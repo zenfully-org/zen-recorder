@@ -121,10 +121,13 @@ describe('describeOverlayState', () => {
     expect(describeOverlayState(snap, NOW)).toMatchObject(view);
   });
 
-  it('names the microphone, or says none was found yet', () => {
+  it('names the microphone, says none was found yet, or that the browser disconnected it', () => {
     expect(describeOverlayState(snapshot(), NOW).microphone).toBe('USB mic');
     expect(describeOverlayState(snapshot({ micLabel: null }), NOW).microphone).toBe(
       'Not detected yet',
+    );
+    expect(describeOverlayState(snapshot({ micLabel: null, micLost: true }), NOW).microphone).toBe(
+      'Disconnected',
     );
   });
 

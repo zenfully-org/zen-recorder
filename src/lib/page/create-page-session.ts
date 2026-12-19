@@ -187,7 +187,7 @@ export function createPageSession(deps: PageSessionDeps): PageSession {
     recordingId: active?.id ?? null,
     recordingStartedAt: active?.startedAt ?? null,
     ...readCallState(meeting, capture),
-    micLabel: mics.current()?.label ?? null,
+    ...mics.snapshot(),
     ...(active?.video ? { videoTiles: active.video.tileCount() } : {}),
     ...pageBacklog.snapshot(),
     ...audioWatch.snapshot(active?.id ?? null),

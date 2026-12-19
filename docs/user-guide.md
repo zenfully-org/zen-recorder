@@ -196,6 +196,10 @@ The button opens the popup:
   throughout.
 - The recording follows the microphone the meeting has open: switching devices or running the
   service's microphone test keeps your voice in it.
+- When the browser loses your microphone during a call (Chrome does when its sound system stops),
+  the status card and the popup say **Disconnected** for it, and the recording goes on without
+  your voice until the meeting opens a microphone again. In Chrome the others' sound can stop with
+  it; reloading the meeting tab brings both back.
 - In Chrome, presenting a tab with its sound ("Also share tab audio") puts that sound in the
   recording, as the others hear it, for as long as you present. The sound of a whole screen or a
   window ("Also share system audio") is left out, since it holds the meeting's own sound, which

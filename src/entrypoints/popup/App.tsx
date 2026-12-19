@@ -29,6 +29,7 @@ import type {
   TabSnapshot,
 } from '@/lib/types';
 import { copyDiagnostics } from '@/lib/ui/copy-diagnostics';
+import { describeMicrophone } from '@/lib/ui/describe-microphone';
 import { describeRecordingRow } from '@/lib/ui/describe-recording-row';
 import { describeTabAlert } from '@/lib/ui/describe-tab-alert';
 import { describeTabState } from '@/lib/ui/describe-tab-state';
@@ -186,7 +187,7 @@ function TabCard({
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
           <span className="tabular-nums">{formatTabActivity(snapshot, Date.now())}</span>
           <span className="min-w-[10ch] flex-1 truncate" title={snapshot.micLabel ?? ''}>
-            {snapshot.micLabel ? `mic: ${snapshot.micLabel}` : 'mic: not detected yet'}
+            mic: {snapshot.micLabel || describeMicrophone(snapshot).toLowerCase()}
           </span>
           {active && snapshot.videoTiles !== undefined && (
             <span className="flex shrink-0 items-center gap-1" title="video tiles being recorded">
