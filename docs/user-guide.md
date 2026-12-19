@@ -84,8 +84,9 @@ of recent recordings stay. The Chrome build is attached to the releases after 0.
 
 If Chrome is set to ask where to save each file (**Settings** → **Downloads** → **Ask where to save
 each file before downloading**), it asks for every recording and its notes when a meeting ends:
-an extension cannot tell it not to. Turn that setting off to have them saved on their own. If you
-close the dialog, the recording is not saved: the popup says so and offers **Retry save**.
+an extension cannot tell it not to. Turn that setting off to have them saved on their own (a Chrome
+your organisation manages may keep it on: then choose the folder each time). If you close the
+dialog, the recording is not saved: the popup says so and offers **Retry save**.
 
 ### Updates
 
