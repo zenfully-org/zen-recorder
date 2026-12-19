@@ -12,6 +12,12 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.14 - 2026-12-19
+
+### Fixed
+
+- When the browser loses the microphone during a call (Chrome does when its sound system stops), the status card and the popup now say it is disconnected: they said "Not detected yet", as if none had been found. (#426)
+
 ## 0.6.13 - 2026-12-19
 
 ### Fixed
