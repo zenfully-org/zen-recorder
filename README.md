@@ -77,8 +77,9 @@ of recent recordings stay. The Chrome build is attached to the releases after 0.
 
 If Chrome is set to ask where to save each file (**Settings** → **Downloads** → **Ask where to save
 each file before downloading**), it asks for every recording and its notes when a meeting ends:
-an extension cannot tell it not to. Turn that setting off to have them saved on their own. If you
-close the dialog, the recording is not saved: the popup says so and offers **Retry save**.
+an extension cannot tell it not to. Turn that setting off to have them saved on their own (a Chrome
+your organisation manages may keep it on: then choose the folder each time). If you close the
+dialog, the recording is not saved: the popup says so and offers **Retry save**.
 
 Coming from 0.3.0 or older, a **Grant access** button after an update, building from source: see
 [Install and update](docs/user-guide.md#install-and-update) in the user guide.
@@ -231,7 +232,9 @@ shows **Retry save**; one stopped before anything was recorded has no file to sa
 **Remove**. If the
 disk is full, free some space: the meeting page holds the recording meanwhile and saves it once it
 can. If the browser could not write into its download folder, the popup says so: fix the folder,
-then press **Retry save**. If it still does not save, press **Diagnostics** and attach the log to a
+then press **Retry save**. If a policy of the browser forbids downloads, the popup says so too: ask
+whoever manages the browser to allow them, then press **Retry save**. If it still does not save,
+press **Diagnostics** and attach the log to a
 [bug report](https://github.com/zenfully-org/zen-recorder/issues/new/choose) (read it first: it
 names your recordings). [When something goes wrong](docs/user-guide.md#when-something-goes-wrong)
 explains each case.

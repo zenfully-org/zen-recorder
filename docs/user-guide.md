@@ -84,8 +84,9 @@ of recent recordings stay. The Chrome build is attached to the releases after 0.
 
 If Chrome is set to ask where to save each file (**Settings** → **Downloads** → **Ask where to save
 each file before downloading**), it asks for every recording and its notes when a meeting ends:
-an extension cannot tell it not to. Turn that setting off to have them saved on their own. If you
-close the dialog, the recording is not saved: the popup says so and offers **Retry save**.
+an extension cannot tell it not to. Turn that setting off to have them saved on their own (a Chrome
+your organisation manages may keep it on: then choose the folder each time). If you close the
+dialog, the recording is not saved: the popup says so and offers **Retry save**.
 
 ### Updates
 
@@ -350,6 +351,13 @@ there at all (a file has the subfolder's name, or the browser may not write into
 save fails, and the meeting tab's error message, the popup's row and Diagnostics say that the
 download folder is the cause. Fix the folder, then press **Retry save** in the popup: the
 recording is kept until it is saved. Chrome may ask where to save the file instead.
+
+### A browser that may not download
+
+A Chrome that your organisation manages can forbid every download, and so can a parent's
+controls. The save then fails, and the meeting tab's error message, the popup's row and
+Diagnostics say that a policy of the browser blocks it. Ask whoever manages the browser to allow
+downloads, then press **Retry save** in the popup: the recording is kept until it is saved.
 
 ### A recording without sound
 
