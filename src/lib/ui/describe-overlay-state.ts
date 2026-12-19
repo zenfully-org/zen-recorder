@@ -1,5 +1,6 @@
 import type { LifecycleCommand, RecordingState, TabSnapshot } from '@/lib/types';
 import { countOthers } from '@/lib/ui/count-others';
+import { describeMicrophone } from '@/lib/ui/describe-microphone';
 import { describeTabAlert, type TabAlert } from '@/lib/ui/describe-tab-alert';
 import { formatElapsed } from '@/lib/ui/format-elapsed';
 import { offersRecord } from '@/lib/ui/offers-record';
@@ -70,7 +71,7 @@ export function describeOverlayState(snapshot: TabSnapshot, now: number): Overla
     tone: blocked ? 'blocked' : tone,
     status: blocked ? 'Not recording' : describeStatus(snapshot),
     elapsed: startedAt === null ? '' : formatElapsed(now - startedAt),
-    microphone: snapshot.micLabel ?? 'Not detected yet',
+    microphone: describeMicrophone(snapshot),
     video: timed ? describeVideo(snapshot.videoTiles) : null,
     actions: actions.filter((command) => command !== 'start' || offersRecord(snapshot)),
     alert,

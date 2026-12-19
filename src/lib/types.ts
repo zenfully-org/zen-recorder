@@ -485,6 +485,12 @@ export interface TabSnapshot {
    * older page sessions.
    */
   noAudio?: true;
+  /**
+   * The browser ended the page's microphone (unplugged, or Chrome's audio service gone) and the
+   * page has opened none since: `micLabel` is null because the microphone went away, not because
+   * none was found yet. Absent otherwise, and from older page sessions.
+   */
+  micLost?: true | undefined;
 }
 
 /** Recorder configuration pushed from the bridge into the page. */

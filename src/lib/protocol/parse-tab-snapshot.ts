@@ -31,6 +31,9 @@ const schema = z.object({
   noAudio: z.literal(true).optional(),
   // Added later still. Absent from a recorder that started with its page, or from older ones.
   reloadNeeded: z.literal(true).optional(),
+  // Added later still. Absent while the page holds a microphone or never had one, or from older
+  // page sessions.
+  micLost: z.literal(true).optional(),
 });
 
 /** Validates a TabSnapshot coming from the page; null when malformed. */

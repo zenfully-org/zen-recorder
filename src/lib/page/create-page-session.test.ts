@@ -144,7 +144,7 @@ describe('createPageSession', () => {
     expect(session.getSnapshot().state).toBe('waiting');
   });
 
-  it('adds tracks that appear during a recording and drops the mic when it ends', async () => {
+  it('adds tracks that appear during a recording, and says the mic is lost when it ends', async () => {
     const { win, session, audio, micTrack, flush, join, remote } = setup();
     session.start();
     const pc = await join();
@@ -157,7 +157,7 @@ describe('createPageSession', () => {
     expect(audio.sources).toHaveLength(3);
     micTrack.end();
     await flush();
-    expect(session.getSnapshot().micLabel).toBeNull();
+    expect(session.getSnapshot()).toMatchObject({ micLabel: null, micLost: true });
   });
 
   it('replaces the mic mirror when Meet switches devices mid-recording', async () => {

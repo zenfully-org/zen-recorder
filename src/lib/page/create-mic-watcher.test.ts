@@ -82,6 +82,52 @@ describe('createMicWatcher', () => {
     expect(changes).toEqual(['old', 'current']);
   });
 
+  it('says the microphone is lost when the browser ends it and the page holds no other', () => {
+    // A microphone unplugged, or Chrome's audio service gone: the browser ends the track, with an
+    // event, and the page opens no other.
+    const { watcher, changes } = setup();
+    const headset = createFakeMediaStreamTrack({ label: 'headset' });
+    watcher.add(headset);
+    expect(watcher.snapshot()).not.toHaveProperty('micLost');
+    headset.end();
+    expect(watcher.current()).toBeNull();
+    expect(watcher.snapshot()).toEqual({ micLabel: null, micLost: true });
+    expect(changes).toEqual(['headset', null]);
+  });
+
+  it('loses no microphone the page stopped itself, nor before the page opened one', () => {
+    const { watcher } = setup();
+    expect(watcher.snapshot()).not.toHaveProperty('micLost');
+    const probe = createFakeMediaStreamTrack({ label: 'probe' });
+    watcher.add(probe);
+    probe.stop();
+    vi.advanceTimersByTime(250);
+    expect(watcher.current()).toBeNull();
+    expect(watcher.snapshot()).not.toHaveProperty('micLost');
+  });
+
+  it('loses no microphone when the browser ends one and another is still open', () => {
+    const { watcher } = setup();
+    const meeting = createFakeMediaStreamTrack({ label: 'meeting' });
+    const headset = createFakeMediaStreamTrack({ label: 'headset' });
+    watcher.add(meeting);
+    watcher.add(headset);
+    meeting.end();
+    expect(watcher.snapshot()).not.toHaveProperty('micLost');
+    headset.end();
+    expect(watcher.snapshot()).toEqual({ micLabel: null, micLost: true });
+  });
+
+  it('has the microphone back once the page opens another after losing one', () => {
+    const { watcher, changes } = setup();
+    const headset = createFakeMediaStreamTrack({ label: 'headset' });
+    watcher.add(headset);
+    headset.end();
+    watcher.add(createFakeMediaStreamTrack({ label: 'laptop' }));
+    expect(watcher.snapshot()).not.toHaveProperty('micLost');
+    expect(changes).toEqual(['headset', null, 'laptop']);
+  });
+
   it('ignores a microphone that was stopped before it was reported', () => {
     const { watcher, changes } = setup();
     const open = createFakeMediaStreamTrack({ label: 'open' });
