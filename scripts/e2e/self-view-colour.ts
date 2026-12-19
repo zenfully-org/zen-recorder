@@ -5,7 +5,10 @@
  * The fixture floats the user's tile over the bottom-right corner of the remote tile, later in the
  * document so that the page paints it on top (as a self view does), its camera painted full
  * magenta, which nothing else on the fixtures paints. The compositor draws every tile where the
- * page shows it, so the middle of that tile in the file must show the colour.
+ * page shows it, so the middle of that tile in the file must show the colour. A snapshot of a
+ * worker's canvas that blocks the page makes the recorder draw that canvas as a placeholder for a
+ * while (a new worker canvas's first snapshot can, on a busy runner): the recording stops only once
+ * the last such hold has ended, so its last second shows the tiles themselves.
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -25,6 +28,7 @@ import {
   waitForNewRecording,
 } from './harness';
 import type { ScenarioContext } from './order-scenarios';
+import { readCanvasHoldsEnd } from './read-canvas-holds-end';
 import { meetingUrl } from './targets';
 
 declare module './harness' {
@@ -45,6 +49,10 @@ const COLOUR = [255, 0, 255] as const;
 const RADIUS = 48;
 /** The share of the self view's middle that must show its colour. */
 const MIN_SHARE = 0.9;
+/** How long after a hold the recording goes on: the file's last second, and the next frame. */
+const PAST_HOLD_MS = 1_500;
+/** How long to wait for holds at most: a canvas that keeps blocking is held 5, 10, 20 s… */
+const HOLDS_WAIT_MS = 40_000;
 
 const rectSchema = z.object({
   x: z.number(),
@@ -111,9 +119,24 @@ function colourShare(file: string, area: Rect): number {
 }
 
 /**
+ * Waits until every canvas hold the page logged has ended `PAST_HOLD_MS` ago, reading the log
+ * again after each wait (a canvas that blocks again is held again), for `HOLDS_WAIT_MS` at most.
+ */
+async function waitPastCanvasHolds(page: Page): Promise<void> {
+  const deadline = Date.now() + HOLDS_WAIT_MS;
+  for (;;) {
+    const end = readCanvasHoldsEnd(await probe(page, 'diagnostics'));
+    const until = Math.min((end ?? 0) + PAST_HOLD_MS, deadline);
+    if (until <= Date.now()) return;
+    console.log(`    a canvas is held as a placeholder: recording ${until - Date.now()} ms more`);
+    await sleep(until - Date.now());
+  }
+}
+
+/**
  * Records a call with the user's tile floated and painted the colour, runs `meanwhile` with the
- * page, stops, and fails with `fault` when less than 90 % of the tile's middle shows the colour in
- * the file's last second.
+ * page, stops once no canvas is held, and fails with `fault` when less than 90 % of the tile's
+ * middle shows the colour in the file's last second.
  */
 export async function recordFloatedSelfView(
   { browser, target }: ScenarioContext,
@@ -136,6 +159,7 @@ export async function recordFloatedSelfView(
   await sleep(2_000);
   const floated = await floatSelfView(page);
   await meanwhile(page);
+  await waitPastCanvasHolds(page);
   await pressCardButton(page, 'Stop');
   const file = await waitForNewRecording(before);
   await page.close();
