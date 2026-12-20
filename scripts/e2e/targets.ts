@@ -25,11 +25,11 @@ export interface FixtureTarget {
    */
   hostMeetingPath?: string;
   /**
-   * Another address the service opens the same meeting at (Meet's `/meet/<code>`), with the
-   * meeting's id and title the provider must read there: the fake page titles its tab the way
-   * the service does at that address. Without it scenario 100 is skipped.
+   * Other addresses or tab titles the service shows the same meeting with (Meet's `/meet/<code>`,
+   * its `Meet - <meeting>` title), with the meeting's id and title the provider must read there:
+   * the fake page titles its tab the way the service does. Without any, scenario 100 is skipped.
    */
-  otherAddress?: { path: string; meetingId: string; title: string };
+  otherAddresses?: { path: string; meetingId: string; title: string }[];
   /**
    * Two addresses the provider does not know, of different shapes, at which the fake page still
    * holds a call, as it would once the service moved its meetings again, and the shape the
@@ -84,7 +84,10 @@ const TARGETS: FixtureTarget[] = [
     meetingPath: '/abc-defg-hij',
     noMeetingPath: '/landing',
     tiles: { call: 2, sharing: 3 },
-    otherAddress: { path: '/meet/abc-defg-hij', meetingId: 'abc-defg-hij', title: 'Fixture call' },
+    otherAddresses: [
+      { path: '/meet/abc-defg-hij', meetingId: 'abc-defg-hij', title: 'Fixture call' },
+      { path: '/abc-defg-hij?title=dash', meetingId: 'abc-defg-hij', title: 'Fixture call' },
+    ],
     pictureInPicture: true,
     unknownAddresses: [
       { path: '/zz/abc-defg-hij', shape: '/aa/aaa-aaaa-aaa' },
