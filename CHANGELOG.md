@@ -12,6 +12,12 @@ The entries of the next release are files in [`changes/`](changes/), one per cha
 pull requests never edit the same lines here. `pnpm changelog` prints them as this section will
 read, and the release writes them here under its version.
 
+## 0.6.15 - 2026-12-20
+
+### Fixed
+
+- On Google Meet, recordings and their notes are named after the meeting again: a meeting called "Weekly sync" was saved as "Meet - Weekly sync", where Meet titles its tab that way, as it now does in Chrome. (#429)
+
 ## 0.6.14 - 2026-12-19
 
 ### Fixed
