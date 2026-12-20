@@ -63,6 +63,16 @@ describe('createMeetProvider', () => {
     });
   });
 
+  it('names the meeting without the "Meet - " its tab title starts with', () => {
+    document.body.replaceChildren();
+    document.title = 'Meet - Weekly sync';
+    const provider = providerAt();
+    expect(provider.readMeeting({ location: at('/abc-defg-hij'), document })).toMatchObject({
+      meetingId: 'abc-defg-hij',
+      title: 'Weekly sync',
+    });
+  });
+
   it('reads a meeting Meet opens at /meet/<code> as the same meeting, titled as there', () => {
     document.body.replaceChildren();
     meet.showCall({ others: [{ name: 'Ana' }] });

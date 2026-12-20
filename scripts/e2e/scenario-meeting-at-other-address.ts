@@ -1,12 +1,15 @@
 /**
- * E2e scenario 100, run against every provider's fixture page that has another address for its
- * meetings (`FixtureTarget.otherAddress`, Meet's `/meet/<code>`): a meeting opened there is
- * recorded like any other.
+ * E2e scenario 100, run against every provider's fixture page that shows its meetings at other
+ * addresses or under other tab titles (`FixtureTarget.otherAddresses`, Meet's `/meet/<code>` and
+ * its `Meet - <meeting>` title): a meeting opened there is recorded like any other, and named
+ * after the meeting, once for each.
  *
  * Meet opens some meetings at `meet.google.com/meet/<code>`, and titles their tab
  * `Meet: <meeting>` there, where it used to open them at `/<code>` as `<meeting> - Google Meet`.
  * A recorder that looked for the code only at the start of the path saw no meeting there and
- * recorded nothing, not even on a click.
+ * recorded nothing, not even on a click. Chrome then showed `Meet - <meeting>` at both
+ * addresses, and a recorder that knew only the other two forms named the files and the notes
+ * `Meet - <meeting>`.
  *
  *   - The page joins with nobody else in the call: the status card waits, and the recorder reads
  *     the meeting's id and its title without the service's prefix.
@@ -74,11 +77,21 @@ export async function scenarioMeetingAtOtherAddress({
   browser,
   target,
 }: ScenarioContext): Promise<void> {
-  const { otherAddress } = target;
-  if (!otherAddress) {
+  const { otherAddresses = [] } = target;
+  if (otherAddresses.length === 0) {
     console.log(`▶ ${target.id} scenario 100: skipped (the service has one address per meeting)`);
     return;
   }
+  for (const otherAddress of otherAddresses) {
+    await recordAt(browser, target, otherAddress);
+  }
+}
+
+async function recordAt(
+  browser: ScenarioContext['browser'],
+  target: ScenarioContext['target'],
+  otherAddress: { path: string; meetingId: string; title: string },
+): Promise<void> {
   const { meetingId, title } = otherAddress;
   console.log(
     `▶ ${target.id} scenario 100: a meeting opened at ${otherAddress.path} records on its own`,
